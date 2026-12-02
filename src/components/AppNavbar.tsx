@@ -1,0 +1,184 @@
+import type { ReactNode } from "react";
+import { ChevronDown, Clock, LogOut, Menu, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
+import { orgName } from "@/lib/demoAccounts";
+import { formatThaiDateTime, trialRemaining, useCurrentTrial } from "@/lib/trialStore";
+
+/** ป้ายนับถอยหลังสิทธิ์ทดลองใช้ แสดงเฉพาะบัญชีองค์กรเดโมที่เปิดสิทธิ์แล้ว (อัปเดตทุกนาที) */
+function TrialChip() {
+  const { user, trial, status, now } = useCurrentTrial();
+  if (!trial || status !== "active") return null;
+  const { label, warn } = trialRemaining(now, trial.expiresAt);
+  const expiry = `หมดอายุ ${formatThaiDateTime(trial.expiresAt)}`;
+  return (
+    <div className="order-last flex min-w-0 basis-full sm:order-none sm:basis-auto sm:max-w-xs">
+      <span
+        title={`${orgName(user?.orgId)} · ทดลองใช้ ${expiry}`}
+        aria-label={`สิทธิ์ทดลองใช้ ${label} ${expiry}`}
+        className={cn(
+          "inline-flex min-w-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold tabular-nums",
+          warn ? "border-amber-400/40 bg-amber-500/30" : "border-white/20 bg-white/10",
+        )}
+      >
+        <Clock aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">ทดลองใช้ · {label}</span>
+      </span>
+    </div>
+  );
+}
+
+/** วันหมดอายุแบบเต็มในเมนูโปรไฟล์ */
+function TrialExpiryDetail() {
+  const { user, trial, status, now } = useCurrentTrial();
+  if (!trial || status !== "active") return null;
+  const { label, warn } = trialRemaining(now, trial.expiresAt);
+  return (
+    <div className="border-b p-4 text-sm">
+      <p className="mb-1 font-bold">สิทธิ์ทดลองใช้ · {orgName(user?.orgId)}</p>
+      <p className={cn("font-semibold", warn ? "text-amber-700" : "text-foreground")}>{label}</p>
+      <p className="text-xs text-muted-foreground">หมดอายุ {formatThaiDateTime(trial.expiresAt)}</p>
+    </div>
+  );
+}
+
+const profiles = {
+  admin: { initials: "AD", name: "ผู้จัดการฝ่ายซ่อมบำรุง", id: "ADMIN001", department: "Management" },
+  executive: { initials: "EX", name: "วิเชียร ธนบดีทรัพย์", id: "EXEC001", department: "ผู้บริหารระดับสูง" },
+  qc: { initials: "QC", name: "ณัฐพงศ์ สุขใจ", id: "QC001", department: "Quality Control" },
+  requester: { initials: "RQ", name: "นภดล ฝ่ายผลิต", id: "REQ042", department: "ฝ่ายผลิต" },
+  superadmin: { initials: "SA", name: "Superadmin", id: "SA001", department: "Full Access" },
+  technician: { initials: "TE", name: "สมศักดิ์ ช่างไฟ", id: "TECH001", department: "Maintenance" },
+};
+
+type Role = keyof typeof profiles;
+type SessionUser = { role?: Role; name?: string; emp_id?: string; department?: string };
+
+function getSessionUser(): SessionUser | null {
+  try {
+    return JSON.parse(sessionStorage.getItem("fixflow_user") ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+interface AppNavbarProps {
+  role: Role;
+  title?: string;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+  actionsClassName?: string;
+  leading?: ReactNode;
+  titleAction?: ReactNode;
+  profileSummary?: { label: string; value: number | string; dot: string }[];
+  menu?: { open: boolean; toggle: () => void };
+  className?: string;
+}
+
+export function AppNavbar({
+  role, title = "FixFlow CMMS", subtitle, actions, actionsClassName, leading, titleAction, profileSummary, menu, className,
+}: AppNavbarProps) {
+  const navigate = useNavigate();
+  const session = getSessionUser();
+  const activeRole = session?.role && Object.prototype.hasOwnProperty.call(profiles, session.role) ? session.role : role;
+  const defaults = profiles[activeRole];
+  const name = activeRole === "superadmin" ? defaults.name : session?.name || defaults.name;
+  const id = session?.emp_id || defaults.id;
+  const department = activeRole === "superadmin" ? defaults.department : session?.department || defaults.department;
+  const details = `${id} · ${department}`;
+  const handleLogout = () => {
+    sessionStorage.removeItem("fixflow_user");
+    if (activeRole === "technician" || activeRole === "requester") {
+      toast.success("ออกจากระบบเรียบร้อยแล้ว");
+    }
+    navigate("/", { replace: true });
+  };
+  const profile = (
+    <>
+      <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand/20 text-xs font-bold text-cyan-100 ring-1 ring-inset ring-brand/40 sm:h-10 sm:w-10 sm:text-sm">
+        {defaults.initials}
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate text-xs font-semibold sm:text-sm">{name}</span>
+        <span className="block truncate text-[10px] text-white/70 sm:text-xs">{details}</span>
+      </span>
+    </>
+  );
+
+  return (
+    <header aria-label="แถบด้านบน FixFlow CMMS" className={cn("shrink-0 z-30 bg-sidebar text-sidebar-primary-foreground shadow-sm", className)}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2 px-3 py-3 sm:gap-x-3 sm:px-4">
+        {menu && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="shrink-0 text-white hover:bg-white/10 lg:hidden"
+            onClick={menu.toggle}
+            aria-label={menu.open ? "ปิดเมนู" : "เปิดเมนู"}
+            aria-expanded={menu.open}
+          >
+            {menu.open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </Button>
+        )}
+        {leading}
+        <img src="/webpark-vertical.png" alt="Webpark" className="h-10 w-10 shrink-0 object-contain" />
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <div className="min-w-0">
+            {subtitle && <div className="hidden truncate text-xs uppercase tracking-wider text-white/70 sm:block">{subtitle}</div>}
+            <h1 className="truncate text-sm font-bold sm:text-base" title={title}>{title}</h1>
+          </div>
+          {titleAction}
+        </div>
+        {actions && (
+          <div className={cn("order-last flex basis-full justify-end sm:order-none sm:basis-auto", actionsClassName)}>
+            {actions}
+          </div>
+        )}
+        <TrialChip />
+        <div className="flex min-w-0 max-w-[50%] items-center gap-2 border-l border-white/20 pl-2 sm:gap-2.5 sm:pl-3" title={`${name} · ${details}`}>
+          <Popover>
+            <PopoverTrigger
+              aria-label={`โปรไฟล์ ${name}`}
+              className="group flex min-w-0 items-center gap-2 rounded-lg py-0.5 text-left hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white sm:gap-2.5"
+            >
+              {profile}
+              <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-white/80 transition-transform group-data-[state=open]:rotate-180" />
+            </PopoverTrigger>
+            <PopoverContent align="end" sideOffset={12} collisionPadding={12} aria-label="เมนูโปรไฟล์" className="w-64 max-w-[calc(100vw-1.5rem)] rounded-xl p-0 shadow-lg">
+              <TrialExpiryDetail />
+              {profileSummary && (
+                <div className="border-b p-4">
+                  <p className="mb-2 text-sm font-bold">สรุปด่วน</p>
+                  <dl className="space-y-2 text-sm">
+                    {profileSummary.map(({ label, value, dot }) => (
+                      <div key={label} className="flex items-center justify-between gap-3">
+                        <dt className="flex items-center gap-2">
+                          <span aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", dot)} />
+                          {label}
+                        </dt>
+                        <dd className="shrink-0 font-bold tabular-nums">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              )}
+              <div className="p-2">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm font-semibold text-destructive hover:bg-destructive/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-destructive"
+                >
+                  <LogOut aria-hidden="true" className="h-4 w-4" />
+                  ออกจากระบบ
+                </button>
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
+      </div>
+    </header>
+  );
+}

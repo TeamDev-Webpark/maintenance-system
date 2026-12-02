@@ -1,3 +1,4 @@
+import { AppNavbar } from "@/components/AppNavbar";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -1099,8 +1100,12 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <header className="sticky top-0 z-30 bg-gradient-primary text-primary-foreground shadow-md">
-        <div className="px-4 py-3 flex items-center gap-2 sm:gap-3">
+      <AppNavbar
+        role="admin"
+        title="ระบบบริหารจัดการอะไหล่"
+        subtitle="Spare Parts Management"
+        className="sticky top-0"
+        leading={
           <Button
             variant="ghost"
             size="sm"
@@ -1110,36 +1115,32 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
             title="ย้อนกลับ"
           >
             <ArrowLeft className="h-4 w-4 sm:h-5 sm:w-5" />
-            <span>ย้อนกลับ</span>
+            <span className="hidden sm:inline">ย้อนกลับ</span>
           </Button>
-          <div className="h-4 w-px bg-white/20" />
-          <div className="h-9 w-9 rounded-md bg-secondary text-secondary-foreground grid place-items-center shrink-0 shadow-sm">
-            <Package className="h-5 w-5" />
+        }
+        actions={
+          <div className="flex items-center gap-2">
+              <div className="hidden md:flex items-center gap-2">
+              {kpi.out > 0 && (
+                <span className="flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-red-500/20 border border-red-400/40 text-red-200">
+                  <span className="h-2 w-2 rounded-full bg-red-400 animate-pulse" />
+                  หมดสต็อก {kpi.out}
+                </span>
+              )}
+              {kpi.low > 0 && (
+                <span className="flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-amber-500/20 border border-amber-400/40 text-amber-200">
+                  ⚠ ใกล้หมด {kpi.low}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1">
+              <Button variant="ghost" size="icon" className="text-primary-foreground hover:bg-white/10" onClick={() => navigate("/admin/dashboard")} aria-label="Dashboard">
+                <LayoutDashboard className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-xs uppercase tracking-wider text-primary-foreground/70 font-semibold">Spare Parts Management</div>
-            <h1 className="font-bold truncate text-sm sm:text-base">ระบบบริหารจัดการอะไหล่</h1>
-          </div>
-          <div className="hidden md:flex items-center gap-2">
-            {kpi.out > 0 && (
-              <span className="flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-red-500/20 border border-red-400/40 text-red-200">
-                <span className="h-2 w-2 rounded-full bg-red-400 animate-pulse" />
-                หมดสต็อก {kpi.out}
-              </span>
-            )}
-            {kpi.low > 0 && (
-              <span className="flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-amber-500/20 border border-amber-400/40 text-amber-200">
-                ⚠ ใกล้หมด {kpi.low}
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon" className="text-primary-foreground hover:bg-white/10" onClick={() => navigate("/admin/dashboard")} aria-label="Dashboard">
-              <LayoutDashboard className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      </header>
+        }
+      />
 
       <main className="flex-1 p-4 md:p-6 space-y-6 max-w-7xl mx-auto w-full">
         {bodyContent}

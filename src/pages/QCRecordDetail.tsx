@@ -1,3 +1,4 @@
+import { AppNavbar } from "@/components/AppNavbar";
 import { useState, useMemo } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import {
@@ -310,30 +311,22 @@ export default function QCRecordDetail() {
   return (
     <div className="min-h-screen bg-slate-50/50 flex flex-col text-slate-800 w-full max-w-full overflow-x-clip md:overflow-x-visible">
       {/* ─── Web Header (Hidden during print) ────────────────────────────────── */}
-      <header className="sticky top-0 z-30 bg-gradient-primary text-primary-foreground shadow-md print:hidden">
-        <div className="px-3 sm:px-4 py-2 sm:py-3 flex items-center justify-between gap-2 sm:gap-3 max-w-7xl mx-auto w-full">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-            <Button
+      <AppNavbar
+        role="qc"
+        title={template.title}
+        subtitle={`${schedule.schedule_id} · ${template.template_type === "hourly_matrix" ? "⏱️ 24 ชม." : "🏭 ตารางกะ & จุดเครื่องจักร"}`}
+        className="sticky top-0 print:hidden"
+        leading={
+          <Button
               variant="ghost"
               size="icon"
               className="text-primary-foreground hover:bg-white/10 shrink-0 h-8 w-8 sm:h-9 sm:w-9"
-              onClick={handleBack}
+              aria-label="ย้อนกลับ" onClick={handleBack}
             >
               <ArrowLeft className="h-4 w-4 sm:h-5 sm:w-5" />
             </Button>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <span className="text-[10px] sm:text-xs uppercase tracking-wider text-primary-foreground/70 font-mono shrink-0">
-                  {schedule.schedule_id}
-                </span>
-                <span className="bg-white/20 text-white text-[10px] sm:text-[11px] px-1.5 sm:px-2 py-0.5 rounded-full font-medium truncate max-w-[130px] sm:max-w-none">
-                  {template.template_type === "hourly_matrix" ? "⏱️ 24 ชม." : "🏭 ตารางกะ & จุดเครื่องจักร"}
-                </span>
-              </div>
-              <h1 className="font-bold text-xs sm:text-lg truncate max-w-full">{template.title}</h1>
-            </div>
-          </div>
-
+        }
+        actions={
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {template.template_type === "hourly_matrix" && (
               <Button
@@ -355,8 +348,8 @@ export default function QCRecordDetail() {
               <span>พิมพ์</span><span className="hidden sm:inline">เอกสาร</span>
             </Button>
           </div>
-        </div>
-      </header>
+        }
+      />
 
       {/* ─── Main Content Canvas ─────────────────────────────────────────────── */}
       <main className="flex-1 p-2 sm:p-6 max-w-7xl mx-auto w-full space-y-3 sm:space-y-4 print:p-0 print:m-0 print:max-w-none min-w-0">

@@ -16,11 +16,11 @@ const buttonVariants = cva(
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
         industrial:
-          "bg-success text-success-foreground hover:bg-success/90 shadow-sm hover:shadow-md font-semibold",
+          "bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm hover:shadow-md font-semibold",
         amber:
-          "bg-gradient-amber text-secondary-foreground hover:opacity-95 shadow-md hover:shadow-glow font-semibold",
+          "bg-secondary text-secondary-foreground hover:bg-secondary/80 font-semibold",
         hero:
-          "bg-gradient-primary text-primary-foreground hover:shadow-elevated font-semibold",
+          "bg-primary text-primary-foreground hover:bg-primary/90 hover:shadow-elevated font-semibold",
       },
       size: {
         default: "h-10 px-4 py-2",

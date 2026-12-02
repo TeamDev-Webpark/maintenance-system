@@ -317,12 +317,12 @@ export default function ExecutiveDashboard() {
             </div>
             <ResponsiveContainer width="100%" height={220}>
               <LineChart data={MONTHLY_TREND} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(215 18% 87%)" />
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                 <XAxis dataKey="month" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                 <YAxis tick={{ fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip content={<ChartTip />} />
-                <Line type="monotone" dataKey="requests" stroke="#3b82f6" strokeWidth={2} dot={{ r: 4 }} name="งานทั้งหมด" />
-                <Line type="monotone" dataKey="completed" stroke="#10b981" strokeWidth={2} dot={{ r: 4 }} name="เสร็จสิ้น" />
+                <Line type="monotone" dataKey="requests" stroke="hsl(var(--primary))" strokeWidth={2} dot={{ r: 4 }} name="งานทั้งหมด" />
+                <Line type="monotone" dataKey="completed" stroke="hsl(var(--success))" strokeWidth={2} dot={{ r: 4 }} name="เสร็จสิ้น" />
                 <Legend iconType="circle" iconSize={8} formatter={(v) => <span style={{ fontSize: 11 }}>{v}</span>} />
               </LineChart>
             </ResponsiveContainer>
@@ -344,11 +344,11 @@ export default function ExecutiveDashboard() {
             </div>
             <ResponsiveContainer width="100%" height={185}>
               <BarChart data={MONTHLY_TREND} margin={{ top: 4, right: 8, left: -8, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(215 18% 87%)" />
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                 <XAxis dataKey="month" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                 <YAxis tick={{ fontSize: 10 }} tickLine={false} axisLine={false} tickFormatter={(v) => `฿${(v / 1000).toFixed(0)}k`} />
                 <Tooltip content={<ChartTip />} formatter={(v: number) => `฿${v.toLocaleString("th-TH")}`} />
-                <Bar dataKey="cost" fill="hsl(270 60% 55%)" radius={[4, 4, 0, 0]} name="ค่าใช้จ่าย" />
+                <Bar dataKey="cost" fill="hsl(var(--brand))" radius={[4, 4, 0, 0]} name="ค่าใช้จ่าย" />
               </BarChart>
             </ResponsiveContainer>
           </Card>

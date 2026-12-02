@@ -29,6 +29,8 @@ import SuperadminUserManagement from "./pages/SuperadminUserManagement.tsx";
 import WorkOrderManagementUnified from "./pages/WorkOrderManagementUnified.tsx";
 
 import ErrorBoundary from "./components/ErrorBoundary.tsx";
+import { TrialGate } from "./components/TrialGate.tsx";
+import TrialActivation from "./pages/TrialActivation.tsx";
 
 const queryClient = new QueryClient();
 
@@ -41,6 +43,9 @@ const App = () => (
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<Login />} />
+            <Route path="/activate" element={<TrialActivation />} />
+            {/* ทุกหน้าในระบบผ่านการตรวจสิทธิ์ทดลองใช้จากจุดเดียว */}
+            <Route element={<TrialGate />}>
             <Route path="/board" element={<TechnicianBoard />} />
             <Route path="/request" element={<RequestForm />} />
             <Route path="/notifications" element={<NotificationCenter />} />
@@ -75,6 +80,7 @@ const App = () => (
             <Route path="/superadmin/work-orders" element={<WorkOrderManagementUnified />} />
             <Route path="/work-orders/unified" element={<WorkOrderManagementUnified />} />
             <Route path="/superadmin/work-orders-unified" element={<WorkOrderManagementUnified />} />
+            </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

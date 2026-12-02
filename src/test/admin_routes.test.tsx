@@ -148,8 +148,8 @@ describe("Admin routes rendering", () => {
         </Routes>
       </MemoryRouter>
     );
-    expect(getAllByText("ศูนย์จ่ายงานและมอบหมายช่าง (Job Dispatch Center)").length).toBeGreaterThanOrEqual(1);
-    expect(getAllByText("คิวงานที่รอมอบหมาย (Dispatch Queue)").length).toBeGreaterThanOrEqual(1);
+    expect(getAllByText("ศูนย์จ่ายงานและมอบหมายช่าง").length).toBeGreaterThanOrEqual(1);
+    expect(getAllByText("คิวรอมอบหมาย").length).toBeGreaterThanOrEqual(1);
   });
 
   it("renders AssignWorkModal with job and technician recommendations", () => {

@@ -6,23 +6,15 @@ import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import {
   Wrench, ClipboardList, HardHat, ShieldCheck,
-  BarChart3, ClipboardCheck, TrendingUp, Crown,
+  BarChart3, ClipboardCheck, TrendingUp, Crown, KeyRound,
 } from "lucide-react";
 import { toast } from "sonner";
-
-type Role = "technician" | "requester" | "admin" | "qc" | "executive" | "superadmin";
-
-const ROLE_CONFIG: Record<
-  Role,
-  { username: string; password: string; emp_id: string; name: string; department: string; navTarget: string; label: string }
-> = {
-  technician: { username: "somsak.t",  password: "demo1234", emp_id: "TECH001",  name: "สมศักดิ์ ช่างไฟ",         department: "Maintenance",       navTarget: "/board",               label: "ช่างซ่อมบำรุง" },
-  requester:  { username: "nophon.r",  password: "demo1234", emp_id: "REQ042",   name: "นภดล ฝ่ายผลิต",          department: "ฝ่ายผลิต",          navTarget: "/request",             label: "ผู้แจ้งซ่อม" },
-  admin:      { username: "admin",     password: "demo1234", emp_id: "ADMIN001", name: "ผู้จัดการฝ่ายซ่อมบำรุง", department: "Management",        navTarget: "/admin/dashboard",     label: "ผู้ดูแลระบบ" },
-  qc:         { username: "qc",        password: "demo1234", emp_id: "QC001",    name: "ณัฐพงศ์ QC",             department: "ฝ่ายควบคุมคุณภาพ", navTarget: "/qc/dashboard",        label: "เจ้าหน้าที่ QC" },
-  executive:  { username: "executive", password: "demo1234", emp_id: "EXEC001",  name: "ผู้บริหาร",              department: "Executive",         navTarget: "/executive/dashboard", label: "ผู้บริหาร" },
-  superadmin: { username: "superadmin", password: "demo1234", emp_id: "SA001",   name: "System Superadmin",        department: "IT",                navTarget: "/superadmin/dashboard", label: "Superadmin" },
-};
+import { cn } from "@/lib/utils";
+import {
+  DEMO_ACCOUNTS, DEMO_ORGS, ROLE_HOME, ROLE_LABEL, SESSION_KEY, accountFor, canActivateTrial, findAccount, orgName,
+  type OrgId, type Role,
+} from "@/lib/demoAccounts";
+import { trialStatus, trialStore } from "@/lib/trialStore";
 
 const ROLE_CARDS: { role: Role; icon: React.ReactNode; title: string; subtitle: string; color: string }[] = [
   { role: "technician", icon: <Wrench className="h-6 w-6" />,         title: "ช่างซ่อมบำรุง",  subtitle: "Technician", color: "text-blue-600 bg-blue-50" },
@@ -36,13 +28,19 @@ const ROLE_CARDS: { role: Role; icon: React.ReactNode; title: string; subtitle: 
 const Login = () => {
   const navigate = useNavigate();
   const [role, setRole] = useState<Role>("technician");
-  const [username, setUsername] = useState(ROLE_CONFIG.technician.username);
+  const [org, setOrg] = useState<OrgId>("org-a");
+  const [username, setUsername] = useState(accountFor("technician", "org-a").username);
   const [password, setPassword] = useState("demo1234");
 
   const handleRoleChange = (newRole: Role) => {
     setRole(newRole);
-    setUsername(ROLE_CONFIG[newRole].username);
+    setUsername(accountFor(newRole, org).username);
     setPassword("demo1234");
+  };
+
+  const handleOrgChange = (newOrg: OrgId) => {
+    setOrg(newOrg);
+    setUsername(accountFor(role, newOrg).username);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -51,19 +49,33 @@ const Login = () => {
       toast.error("กรุณากรอกชื่อผู้ใช้และรหัสผ่าน");
       return;
     }
-    const cfg = ROLE_CONFIG[role];
+    const account = findAccount(username);
+    if (!account) {
+      toast.error("ไม่พบบัญชีผู้ใช้นี้ ดูรายชื่อบัญชีเดโมด้านล่าง");
+      return;
+    }
+    const expired =
+      account.orgId !== undefined && trialStatus(trialStore.getOrgTrial(account.orgId), Date.now()) === "expired";
+    // หมดอายุแล้ว: สมาชิกทั่วไปเข้าระบบไม่ได้ ผู้ดูแลระบบ/ผู้บริหารเข้าได้เพื่อกรอกคีย์ใหม่เท่านั้น
+    if (expired && !canActivateTrial(account.role)) {
+      toast.error(
+        `สิทธิ์ทดลองใช้ของ ${orgName(account.orgId)} หมดอายุแล้ว กรุณาติดต่อผู้ดูแลระบบหรือผู้บริหารขององค์กร`,
+      );
+      return;
+    }
     sessionStorage.setItem(
-      "fixflow_user",
+      SESSION_KEY,
       JSON.stringify({
-        emp_id: cfg.emp_id,
-        name: cfg.name,
-        department: cfg.department,
-        role,
-        skills: role === "technician" ? ["electrical", "facility"] : [],
+        emp_id: account.emp_id,
+        name: account.name,
+        department: account.department,
+        role: account.role,
+        orgId: account.orgId,
+        skills: account.role === "technician" ? ["electrical", "facility"] : [],
       }),
     );
-    toast.success(`ยินดีต้อนรับ ${cfg.label} · ${cfg.name}`);
-    navigate(cfg.navTarget);
+    toast.success(`ยินดีต้อนรับ ${ROLE_LABEL[account.role]} · ${account.name}`);
+    navigate(expired ? "/activate" : ROLE_HOME[account.role]);
   };
 
   return (
@@ -71,11 +83,11 @@ const Login = () => {
       {/* ── Hero ── */}
       <section className="relative hidden lg:flex bg-gradient-hero text-primary-foreground p-12 flex-col justify-between overflow-hidden">
         <div className="absolute inset-0 industrial-stripe opacity-30" />
-        <div className="absolute -bottom-20 -right-20 h-96 w-96 rounded-full bg-secondary/20 blur-3xl" />
+        <div className="absolute -bottom-20 -right-20 h-96 w-96 rounded-full bg-brand/20 blur-3xl" />
 
         <div className="relative flex items-center gap-3">
-          <div className="h-12 w-12 rounded-lg bg-secondary grid place-items-center shadow-glow">
-            <Wrench className="h-6 w-6 text-secondary-foreground" strokeWidth={2.5} />
+          <div className="h-12 w-32 shrink-0 rounded-lg bg-white grid place-items-center px-1">
+            <img src="/webpark-horizontal.png" alt="Webpark" className="w-full max-h-11 object-contain" />
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight">FixFlow</h1>
@@ -86,15 +98,15 @@ const Login = () => {
         <div className="relative space-y-6">
           <h2 className="text-5xl font-bold leading-tight">
             ดึงงาน.<br />ซ่อมเสร็จ.<br />
-            <span className="text-secondary">ไลน์เดิน.</span>
+            <span className="text-brand">ไลน์เดิน.</span>
           </h2>
           <p className="text-lg text-primary-foreground/80 max-w-md">
             กระดานงานแบบ Kanban ให้ช่างหน้างานรับงานเองได้ทันที
             ลดคอขวดที่หัวหน้างาน ตอบสนองได้รวดเร็วทุกที่ทุกเวลา
           </p>
           <div className="flex gap-6 text-sm">
-            <span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-secondary" /> ISO 55001 Ready</span>
-            <span className="flex items-center gap-2"><HardHat className="h-4 w-4 text-secondary" /> Mobile-first</span>
+            <span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-brand" /> ISO 55001 Ready</span>
+            <span className="flex items-center gap-2"><HardHat className="h-4 w-4 text-brand" /> Mobile-first</span>
           </div>
           <div className="flex flex-wrap gap-2 pt-2">
             {ROLE_CARDS.map((r) => (
@@ -114,8 +126,8 @@ const Login = () => {
       <section className="flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-md space-y-6">
           <div className="lg:hidden flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-gradient-primary grid place-items-center">
-              <Wrench className="h-5 w-5 text-primary-foreground" />
+            <div className="h-12 w-12 shrink-0 rounded-lg bg-white grid place-items-center">
+              <img src="/webpark-vertical.png" alt="Webpark" className="h-full w-full object-contain" />
             </div>
             <h1 className="text-xl font-bold">FixFlow CMMS</h1>
           </div>
@@ -141,6 +153,32 @@ const Login = () => {
             </div>
           </div>
 
+          {role !== "superadmin" && (
+            <div role="group" aria-label="องค์กร" className="grid grid-cols-2 gap-2">
+              {DEMO_ORGS.map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  aria-pressed={org === o.id}
+                  onClick={() => handleOrgChange(o.id)}
+                  className={cn(
+                    "h-10 rounded-lg border-2 text-sm font-semibold transition-all",
+                    org === o.id ? "border-primary bg-primary/5 text-foreground" : "border-border text-muted-foreground hover:border-primary/40",
+                  )}
+                >
+                  {o.name}
+                </button>
+              ))}
+              <p className="col-span-2 flex items-start gap-1.5 text-xs text-muted-foreground">
+                <KeyRound aria-hidden="true" className="h-3.5 w-3.5 mt-0.5 shrink-0 text-primary" />
+                <span>
+                  คีย์ทดลองใช้: เข้าด้วย <span className="font-semibold text-foreground">ผู้ดูแลระบบ</span> หรือ{" "}
+                  <span className="font-semibold text-foreground">ผู้บริหาร</span> ขององค์กร ระบบจะพาไปหน้ากรอกคีย์หลังเข้าสู่ระบบ
+                </span>
+              </p>
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="username">รหัสพนักงาน / ชื่อผู้ใช้</Label>
@@ -156,14 +194,18 @@ const Login = () => {
             <div className="rounded-xl bg-muted/60 p-3">
               <p className="text-xs font-semibold text-muted-foreground text-center mb-2">Demo accounts — password: demo1234</p>
               <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
-                {Object.entries(ROLE_CONFIG).map(([r, cfg]) => (
-                  <div key={r} className="flex items-center gap-1.5">
+                {DEMO_ACCOUNTS.filter((a) => a.orgId !== "org-b").map((a) => (
+                  <div key={a.username} className="flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-primary/50 shrink-0" />
-                    <span className="font-mono">{cfg.username}</span>
-                    <span className="opacity-60">— {cfg.label}</span>
+                    <span className="font-mono">{a.username}</span>
+                    <span className="opacity-60">— {ROLE_LABEL[a.role]}</span>
                   </div>
                 ))}
               </div>
+              <p className="mt-2 text-center text-xs text-muted-foreground">
+                องค์กร B: เติม <span className="font-mono">.b</span> เช่น{" "}
+                <span className="font-mono">admin.b</span>, <span className="font-mono">somsak.b</span>, <span className="font-mono">nophon.b</span>
+              </p>
             </div>
           </form>
         </div>

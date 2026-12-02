@@ -1,3 +1,4 @@
+import { AppNavbar } from "@/components/AppNavbar";
 import { useMemo, useState, useEffect } from "react";
 import { useNavigate, useLocation, useSearchParams, useParams } from "react-router-dom";
 import AdminSpareRequests from "./AdminSpareRequests.tsx";
@@ -22,8 +23,6 @@ import {
   LabelList,
 } from "recharts";
 import {
-  Wrench,
-  LogOut,
   AlertTriangle,
   Clock,
   CheckCircle2,
@@ -34,7 +33,6 @@ import {
   Activity,
   ChevronRight,
   LayoutDashboard,
-  Menu,
   X,
   ClipboardList,
   ShieldAlert,
@@ -70,21 +68,21 @@ import { cn } from "@/lib/utils";
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
 const PRIORITY_COLORS: Record<string, string> = {
-  critical: "hsl(0 78% 48%)",
-  high: "hsl(25 95% 53%)",
-  medium: "hsl(210 85% 50%)",
-  low: "hsl(215 14% 55%)",
+  critical: "hsl(var(--priority-critical))",
+  high: "hsl(var(--priority-high))",
+  medium: "hsl(var(--priority-medium))",
+  low: "hsl(var(--priority-low))",
 };
 
 const STATUS_BAR_COLOR: Record<string, string> = {
-  open: "#38bdf8",
-  assess: "#f59e0b",
-  waiting: "#f43f5e",
-  doing: "#22d3ee",
-  done: "#f97316",
-  qc1: "#8b5cf6",
-  qc2: "#d946ef",
-  complete: "#10b981",
+  open: "#475569",
+  assess: "#4338ca",
+  waiting: "#92400e",
+  doing: "hsl(var(--status-doing))",
+  done: "#0f766e",
+  qc1: "#6d28d9",
+  qc2: "#a21caf",
+  complete: "hsl(var(--status-done))",
 };
 
 // ─── Nav items grouped by category ──────────────────────────────────────────
@@ -340,11 +338,11 @@ function OverviewSection({
           <SectionTitle icon={<BarChart3 className="h-4 w-4" />} title="จำนวนงานแยกตามหมวดหมู่" />
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={categoryData} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(215 18% 87%)" />
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
               <XAxis dataKey="name" tick={{ fontSize: 10 }} tickLine={false} axisLine={false} interval={0} angle={-30} textAnchor="end" height={48} />
               <YAxis tick={{ fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
               <Tooltip content={<ChartTooltip />} />
-              <Bar dataKey="count" fill="hsl(215 60% 40%)" radius={[4, 4, 0, 0]} name="จำนวนงาน" />
+              <Bar dataKey="count" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} name="จำนวนงาน" />
             </BarChart>
           </ResponsiveContainer>
         </Card>
@@ -679,7 +677,7 @@ function SpareSection({
           <SectionTitle icon={<BarChart3 className="h-4 w-4" />} title="การเบิกอะไหล่แยกตามหมวดหมู่" />
           <ResponsiveContainer width="100%" height={200}>
             <BarChart data={catUsage} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(215 18% 87%)" />
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
               <XAxis dataKey="name" tick={{ fontSize: 10 }} tickLine={false} axisLine={false} />
               <YAxis tick={{ fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
               <Tooltip content={<ChartTooltip />} />
@@ -933,29 +931,19 @@ export default function AdminDashboard({ defaultTab }: AdminDashboardProps = {})
   return (
     <div className="fixed inset-0 flex flex-col bg-background overflow-hidden">
       {/* ── Top Header ─────────────────────────────────────────────────────── */}
-      <header className="shrink-0 z-30 bg-gradient-primary text-primary-foreground shadow-md">
-        <div className="px-4 py-3 flex items-center gap-3">
-          {/* Mobile sidebar toggle */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="lg:hidden text-primary-foreground hover:bg-white/10"
-            onClick={() => setSidebarOpen((o) => !o)}
-            aria-label="เปิด/ปิดเมนู"
-          >
-            {sidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </Button>
-
-          <div className="h-9 w-9 rounded-md bg-secondary grid place-items-center shrink-0">
-            <Wrench className="h-5 w-5 text-secondary-foreground" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-xs uppercase tracking-wider text-primary-foreground/70">Admin Dashboard</div>
-            <h1 className="font-bold truncate">ผู้จัดการฝ่ายซ่อมบำรุง · ADMIN001</h1>
-          </div>
-
-          {/* KPI chips — hidden on small screens */}
-          <div className="hidden xl:flex items-center gap-2">
+      <AppNavbar
+        role="admin"
+        profileSummary={[
+          { label: "งานทั้งหมด", value: kpi.total, dot: "bg-slate-500" },
+          { label: "งานวิกฤติ", value: kpi.critical, dot: "bg-red-500" },
+          { label: "ค้างเกิน 24 ชม.", value: kpi.overdue, dot: "bg-orange-500" },
+          { label: "เสร็จสิ้น", value: kpi.complete, dot: "bg-emerald-500" },
+        ]}
+        subtitle="Admin Dashboard"
+        menu={{ open: sidebarOpen, toggle: () => setSidebarOpen((open) => !open) }}
+        actionsClassName="hidden xl:flex"
+        actions={
+          <div className="flex items-center gap-2">
             {kpi.critical > 0 && (
               <span className="flex items-center gap-1.5 rounded-full bg-red-500/20 border border-red-400/40 px-3 py-1 text-xs font-semibold">
                 <span className="h-2 w-2 rounded-full bg-red-400 priority-pulse" />
@@ -966,8 +954,8 @@ export default function AdminDashboard({ defaultTab }: AdminDashboardProps = {})
               ทั้งหมด {kpi.total} งาน
             </span>
           </div>
-        </div>
-      </header>
+        }
+      />
 
       {/* ── Body: Sidebar + Content ──────────────────────────────────────────── */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
@@ -989,17 +977,7 @@ export default function AdminDashboard({ defaultTab }: AdminDashboardProps = {})
             sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
           )}
         >
-          {/* User card */}
-          <div className="p-4 border-b border-sidebar-border shrink-0 flex items-center justify-between">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="h-10 w-10 rounded-full bg-secondary grid place-items-center text-secondary-foreground font-bold text-sm shrink-0">
-                ผ
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-sidebar-foreground truncate">ผู้จัดการฝ่ายซ่อมบำรุง</p>
-                <p className="text-xs text-sidebar-foreground/60 truncate">ADMIN001 · Management</p>
-              </div>
-            </div>
+          <div className="flex shrink-0 justify-end border-b border-sidebar-border p-2 lg:hidden">
             <button
               onClick={() => setSidebarOpen(false)}
               className="lg:hidden text-sidebar-foreground/60 hover:text-sidebar-foreground p-1 shrink-0"
@@ -1027,7 +1005,7 @@ export default function AdminDashboard({ defaultTab }: AdminDashboardProps = {})
                       className={cn(
                         "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-all duration-150",
                         isActive
-                          ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm font-semibold"
+                          ? "bg-sidebar-primary text-sidebar-primary-foreground ring-1 ring-inset ring-brand/50 shadow-sm font-semibold"
                           : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                       )}
                     >
@@ -1060,36 +1038,6 @@ export default function AdminDashboard({ defaultTab }: AdminDashboardProps = {})
               </div>
             ))}
           </nav>
-
-          {/* Mini KPI summary at bottom */}
-          <div className="p-3 border-t border-sidebar-border space-y-2 shrink-0">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-sidebar-foreground/40 px-1">สรุปด่วน</p>
-            {[
-              { label: "งานทั้งหมด", value: kpi.total, dot: "bg-primary" },
-              { label: "งานวิกฤติ", value: kpi.critical, dot: "bg-red-500" },
-              { label: "ค้างเกิน 24 ชม.", value: kpi.overdue, dot: "bg-orange-500" },
-              { label: "เสร็จสิ้น", value: kpi.complete, dot: "bg-emerald-500" },
-            ].map((s) => (
-              <div key={s.label} className="flex items-center justify-between px-1 text-xs text-sidebar-foreground/70">
-                <div className="flex items-center gap-2">
-                  <span className={cn("h-2 w-2 rounded-full", s.dot)} />
-                  <span>{s.label}</span>
-                </div>
-                <span className="font-semibold tabular-nums text-sidebar-foreground">{s.value}</span>
-              </div>
-            ))}
-          </div>
-
-          {/* Logout */}
-          <div className="p-3 border-t border-sidebar-border shrink-0">
-            <button
-              onClick={() => navigate("/")}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors text-sm"
-            >
-              <LogOut className="h-4 w-4" />
-              ออกจากระบบ
-            </button>
-          </div>
         </aside>
 
         {/* ── Main Content ─────────────────────────────────────────────────── */}

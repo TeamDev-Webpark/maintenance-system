@@ -1,6 +1,7 @@
+import { AppNavbar } from "@/components/AppNavbar";
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, Filter, LayoutGrid, List, LogOut, Search, Wrench } from "lucide-react";
+import { Bell, Filter, LayoutGrid, List, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card } from "@/components/ui/card";
 import { JobCard } from "@/components/JobCard";
 import { requestStore, useRequests } from "@/lib/requestStore";
+import { ensureWritable } from "@/lib/trialStore";
 import {
   CATEGORY_LABEL,
   PRIORITY_RANK,
@@ -22,14 +24,14 @@ import { cn } from "@/lib/utils";
 
 const TECHNICIAN_NAME = "สมศักดิ์ ช่างไฟ";
 const STATUS_COLUMNS: { key: Status; title: string; accent: string }[] = [
-  { key: "open", title: "เปิดงาน", accent: "border-sky-500 " },
-  { key: "assess", title: "ประเมินงาน", accent: "border-amber-500" },
-  { key: "waiting", title: "รออะไหล่", accent: "border-rose-500" },
-  { key: "doing", title: "กำลังซ่อม", accent: "border-cyan-500" },
-  { key: "done", title: "ปิดงาน", accent: "border-orange-500" },
+  { key: "open", title: "เปิดงาน", accent: "border-slate-500" },
+  { key: "assess", title: "ประเมินงาน", accent: "border-indigo-600" },
+  { key: "waiting", title: "รออะไหล่", accent: "border-status-waiting" },
+  { key: "doing", title: "กำลังซ่อม", accent: "border-status-doing" },
+  { key: "done", title: "ปิดงาน", accent: "border-teal-600" },
   { key: "qc1", title: "รอตรวจครั้งที่ 1", accent: "border-violet-500" },
   { key: "qc2", title: "รอตรวจครั้งที่ 2", accent: "border-fuchsia-500" },
-  { key: "complete", title: "เสร็จสิ้น", accent: "border-emerald-500" },
+  { key: "complete", title: "เสร็จสิ้น", accent: "border-status-done" },
 ];
 
 const SUB_STATUS_BY_STATUS: Record<Status, SubStatus> = {
@@ -81,12 +83,7 @@ export default function TechnicianBoard() {
   const currentTech = sessionUser.emp_id || "TECH001";
   const currentTechName = sessionUser.name || "สมศักดิ์ ช่างไฟ";
 
-  const handleLogout = () => {
-    sessionStorage.removeItem("fixflow_user");
-    toast.success("ออกจากระบบเรียบร้อยแล้ว");
-    navigate("/");
-  };
-  const [search, setSearch] = useState("");
+ const [search, setSearch] = useState("");
   const [priorityFilter, setPriorityFilter] = useState<"all" | WorkRequest["priority"]>("all");
   const [categoryFilter, setCategoryFilter] = useState<"all" | WorkRequest["category"]>("all");
   const [responsibleFilter, setResponsibleFilter] = useState<"all" | "mine" | "unassigned">("all");
@@ -132,6 +129,7 @@ export default function TechnicianBoard() {
   }, [filtered, currentTech]);
 
   const handleAccept = (id: string) => {
+    if (!ensureWritable()) return;
     requestStore.setStatus(id, "assess", currentTech, {
       actorName: TECHNICIAN_NAME,
       note: "ช่างรับงานและเริ่มประเมิน",
@@ -143,6 +141,7 @@ export default function TechnicianBoard() {
   };
 
   const handleChangeStatus = (id: string, status: Status, actionLabel: string) => {
+    if (!ensureWritable()) return;
     requestStore.setStatus(id, status, currentTech, {
       actorName: TECHNICIAN_NAME,
       note: `อัปเดตเป็น ${STATUS_LABEL[status]} ผ่าน Technician Board`,
@@ -225,38 +224,32 @@ export default function TechnicianBoard() {
 
   return (
     <div className="min-h-screen bg-background overflow-x-hidden">
-      <header className="sticky top-0 z-20 bg-gradient-primary text-primary-foreground shadow-md">
-        <div className="w-full px-4 sm:px-6 lg:px-8 py-3 flex items-center gap-3">
-          <div className="h-9 w-9 rounded-md bg-secondary grid place-items-center shrink-0">
-            <Wrench className="h-5 w-5 text-secondary-foreground" />
+      <AppNavbar
+        role="technician"
+        profileSummary={[
+          { label: "งานทั้งหมด", value: filtered.length, dot: "bg-slate-500" },
+          { label: "งานวิกฤติ", value: counts.critical, dot: "bg-red-500" },
+          { label: "งานที่มอบหมายให้ฉัน", value: counts.assigned, dot: "bg-blue-500" },
+          { label: "เสร็จสิ้น", value: counts.complete, dot: "bg-emerald-500" },
+        ]}
+        subtitle="Technician Board"
+        title="กระดานงานช่าง"
+        className="sticky top-0 z-20"
+        actions={
+          <div className="flex items-center gap-1 sm:gap-2">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-primary-foreground hover:bg-white/10 relative"
+              onClick={() => navigate("/notifications")}
+              aria-label="ศูนย์แจ้งเตือน"
+            >
+              <Bell className="h-5 w-5" />
+              {counts.critical > 0 && <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-priority-critical priority-pulse" />}
+            </Button>
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-xs uppercase tracking-wider text-primary-foreground/70">Technician Board</div>
-            <h1 className="font-bold truncate">{currentTechName} · {currentTech}</h1>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="text-primary-foreground hover:bg-white/10 relative"
-            onClick={() => navigate("/notifications")}
-            aria-label="ศูนย์แจ้งเตือน"
-          >
-            <Bell className="h-5 w-5" />
-            {counts.critical > 0 && <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-priority-critical priority-pulse" />}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-9 px-2 sm:px-3 text-primary-foreground/90 hover:text-white hover:bg-white/10 gap-1.5 text-xs sm:text-sm font-medium transition-colors shrink-0"
-            onClick={handleLogout}
-            title="ออกจากระบบ"
-            aria-label="ออกจากระบบ"
-          >
-            <LogOut className="h-4 w-4 text-rose-300" />
-            <span className="hidden sm:inline">ออกจากระบบ</span>
-          </Button>
-        </div>
-      </header>
+        }
+      />
 
       <div className="container py-4 space-y-4 max-w-full">
         <div className="grid grid-cols-2 sm:grid-cols-10 2xl:flex 2xl:flex-nowrap 2xl:items-center gap-2">

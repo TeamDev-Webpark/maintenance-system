@@ -10,10 +10,10 @@ const ICONS: Record<Priority, typeof AlertTriangle> = {
 };
 
 const STYLES: Record<Priority, string> = {
-  critical: "bg-priority-critical text-white border-priority-critical",
-  high: "bg-priority-high text-white border-priority-high",
-  medium: "bg-priority-medium text-white border-priority-medium",
-  low: "bg-priority-low text-white border-priority-low",
+  critical: "bg-red-100 text-red-800 border-red-200",
+  high: "bg-orange-100 text-orange-800 border-orange-200",
+  medium: "bg-blue-100 text-blue-800 border-blue-200",
+  low: "bg-slate-100 text-slate-800 border-slate-200",
 };
 
 interface Props {

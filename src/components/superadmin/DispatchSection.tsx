@@ -7,18 +7,12 @@ import {
   CheckCircle2,
   Users,
   Search,
-  Filter,
-  ArrowRight,
-  ArrowLeft,
+  ListOrdered,
+  ArrowLeftRight,
+  List,
   Phone,
-  Sparkles,
-  Zap,
-  Calendar,
-  Layers,
   MapPin,
   RefreshCw,
-  Eye,
-  SlidersHorizontal,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -35,7 +29,6 @@ import { toast } from "sonner";
 import {
   CATEGORY_LABEL,
   PRIORITY_LABEL,
-  STATUS_LABEL,
   TECHNICIAN_MAP,
   timeAgo,
   WorkRequest,
@@ -50,6 +43,71 @@ interface DispatchSectionProps {
   onSwitchToTableView?: () => void;
   totalRequestsCount?: number;
 }
+
+/** Same pill styles as WorkOrderManagementUnified's PRIORITY_BADGE. */
+const PRIORITY_PILL: Record<string, { bg: string; dot: string }> = {
+  critical: { bg: "bg-red-100 text-red-800 border-red-200", dot: "bg-red-500" },
+  high: { bg: "bg-orange-50 text-orange-700 border-orange-200", dot: "bg-orange-500" },
+  medium: { bg: "bg-blue-50 text-blue-700 border-blue-200", dot: "bg-blue-500" },
+  low: { bg: "bg-gray-50 text-gray-700 border-gray-200", dot: "bg-gray-400" },
+};
+
+const PRIORITY_ACCENT: Record<string, string> = {
+  critical: "border-l-red-500",
+  high: "border-l-orange-500",
+};
+
+const MAX_ACTIVE_JOBS = 3;
+
+function workloadStyle(activeJobs: number) {
+  if (activeJobs === 0)
+    return { label: "ว่าง", pill: "bg-emerald-50 text-emerald-700 border-emerald-200", bar: "bg-success" };
+  if (activeJobs < MAX_ACTIVE_JOBS)
+    return { label: `มีงาน ${activeJobs}`, pill: "bg-blue-50 text-blue-700 border-blue-200", bar: "bg-primary" };
+  if (activeJobs === MAX_ACTIVE_JOBS)
+    return { label: "เต็ม", pill: "bg-amber-50 text-amber-800 border-amber-200", bar: "bg-amber-500" };
+  return { label: "เกินโหลด", pill: "bg-red-100 text-red-800 border-red-200", bar: "bg-destructive" };
+}
+
+/** Mirrors KpiCard in SuperadminDashboard's OverviewSection. */
+function DispatchKpiCard({
+  visual,
+  label,
+  value,
+  sub,
+  accentClass,
+}: {
+  visual: React.ReactNode;
+  label: string;
+  value: React.ReactNode;
+  sub: string;
+  accentClass: string;
+}) {
+  return (
+    <Card className={cn("flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-l-4 p-4 sm:p-5", accentClass)}>
+      <div className="min-w-0 space-y-1">
+        <p className="text-sm font-semibold sm:text-base">{label}</p>
+        <p className="text-3xl font-bold leading-none tabular-nums sm:text-4xl">{value}</p>
+        <p className="text-sm text-muted-foreground">{sub}</p>
+      </div>
+      <div aria-hidden="true" className="shrink-0">{visual}</div>
+    </Card>
+  );
+}
+
+/** Mirrors SectionTitle in SuperadminDashboard's OverviewSection, plus a count pill. */
+function PanelTitle({ icon, title, count }: { icon: React.ReactNode; title: string; count: string }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <div aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">{icon}</div>
+      <h2 className="text-base font-semibold sm:text-lg">{title}</h2>
+      <span className="ml-auto rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold tabular-nums">{count}</span>
+    </div>
+  );
+}
+
+const FILTER_TRIGGER =
+  "h-10 sm:h-[38px] w-full text-xs font-medium bg-background border-border/80 hover:border-primary/50 focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all duration-200 shadow-2xs cursor-pointer";
 
 export default function DispatchSection({
   onNavigateToWorkOrders,
@@ -68,6 +126,8 @@ export default function DispatchSection({
   const [techSearch, setTechSearch] = useState("");
   const [techDept, setTechDept] = useState("all");
   const [techStatus, setTechStatus] = useState<"all" | "available" | "busy">("all");
+
+  const switchToTable = onSwitchToTableView ?? onNavigateToWorkOrders;
 
   // Active unassigned or open requests
   const pendingQueue = useMemo(() => {
@@ -90,11 +150,6 @@ export default function DispatchSection({
       return (pMap[b.priority] || 0) - (pMap[a.priority] || 0);
     });
   }, [requests, queueSearch, queueCategory, queuePriority]);
-
-  // Active / Doing requests
-  const activeDispatched = useMemo(() => {
-    return requests.filter((r) => r.status === "doing" || r.status === "waiting");
-  }, [requests]);
 
   // Combine technicians
   const technicians: TeamTechnician[] = useMemo(() => {
@@ -169,6 +224,10 @@ export default function DispatchSection({
     return { pendingCount, doingCount, availableTechs, criticalPending };
   }, [requests, technicians]);
 
+  const availableSegments = technicians.length > 0
+    ? Math.round((stats.availableTechs / technicians.length) * 10)
+    : 0;
+
   // Handle assignment completion
   const handleConfirmAssignment = (payload: AssignWorkPayload) => {
     setRequests((prev) =>
@@ -193,58 +252,43 @@ export default function DispatchSection({
   };
 
   return (
-    <div className="space-y-5 animate-in fade-in duration-200">
-      {/* ── Top Header & KPI Summary ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        {/* Left Side: Back Button + Title */}
-        <div className="flex items-center gap-2.5 min-w-0">
-          {onNavigateToWorkOrders && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onNavigateToWorkOrders}
-              className="h-9 px-2.5 sm:px-3 text-xs font-semibold flex items-center gap-1.5 text-muted-foreground hover:text-foreground shrink-0 shadow-xs"
-              title="ย้อนกลับไปหน้ารายการงานซ่อม"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span className="hidden sm:inline">ย้อนกลับ</span>
-            </Button>
-          )}
-
-          <div className="h-9 w-9 rounded-xl bg-blue-600/10 text-blue-600 grid place-items-center shrink-0">
-            <UserCheck className="h-5 w-5" />
-          </div>
-
-          <div className="min-w-0">
-            <h1 className="text-base sm:text-xl font-bold flex items-center gap-2 text-foreground truncate">
-              ศูนย์จ่ายงานและมอบหมายช่าง (Job Dispatch Center)
+    <div className="space-y-4 sm:space-y-5 animate-in fade-in duration-200">
+      {/* ── ① Header (same action bar as WorkOrderManagementUnified embedded) ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-card p-3.5 sm:p-4 rounded-xl border border-border/80 shadow-2xs">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
+              <UserCheck className="h-5 w-5 text-primary shrink-0" />
+              <span>ศูนย์จ่ายงานและมอบหมายช่าง</span>
             </h1>
-            <p className="text-xs text-muted-foreground truncate">
-              จัดสรรงานตามความเชี่ยวชาญ บริหารจัดการคิวงานซ่อม และติดตามภาระงานทีมช่าง
-            </p>
+            <Badge className="hidden sm:inline-flex bg-primary/10 text-primary border-primary/20 hover:bg-primary/10 text-[10px] px-2 py-0.5 whitespace-nowrap">
+              จ่ายงาน & ติดตามภาระงาน
+            </Badge>
           </div>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            เลือกงานจากคิวทางซ้าย แล้วกด “มอบหมายช่าง” · ดูภาระงานของช่างทางขวา
+          </p>
         </div>
 
-        {/* Right Side: Toggle Buttons (ตำแหน่งเดิม) + Reset Button */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto justify-between sm:justify-end">
-          {onSwitchToTableView && (
-            <div className="flex items-center gap-1 p-1 bg-muted/60 rounded-lg border border-border">
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          {switchToTable && (
+            <div className="flex items-center border border-border rounded-lg p-0.5 bg-muted/40 shrink-0">
               <button
                 type="button"
-                onClick={onSwitchToTableView}
-                className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-md transition-all flex items-center gap-1.5 text-muted-foreground hover:text-foreground"
+                onClick={switchToTable}
+                className="px-2 sm:px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1 transition-all text-muted-foreground hover:text-foreground"
+                title="ไปที่ตารางงานซ่อมทั้งหมด"
               >
-                <Wrench className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">ตารางงานซ่อมทั้งหมด</span>
-                <span className="sm:hidden">ตารางงาน</span> {totalRequestsCount !== undefined ? `(${totalRequestsCount})` : ""}
+                <List className="h-3.5 w-3.5" />
+                <span>ตาราง{totalRequestsCount !== undefined ? ` (${totalRequestsCount})` : ""}</span>
               </button>
               <button
                 type="button"
-                className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-md transition-all flex items-center gap-1.5 bg-blue-600 text-white shadow-xs"
+                aria-current="page"
+                className="px-2 sm:px-2.5 py-1 rounded text-xs flex items-center gap-1 transition-all bg-background text-foreground shadow-2xs font-semibold"
               >
                 <UserCheck className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">หน้ากระดานมอบหมายงาน</span>
-                <span className="sm:hidden">กระดานจ่ายงาน</span>
+                <span>จ่ายงาน</span>
               </button>
             </div>
           )}
@@ -253,141 +297,98 @@ export default function DispatchSection({
             variant="outline"
             size="sm"
             onClick={() => setRequests([...MOCK_REQUESTS])}
-            className="text-xs"
+            className="h-8 text-xs text-muted-foreground hover:text-foreground"
+            title="รีเซ็ตข้อมูลตัวอย่าง"
           >
             <RefreshCw className="h-3.5 w-3.5 sm:mr-1.5" />
-            <span className="hidden sm:inline">รีเซ็ตข้อมูล</span>
+            <span className="hidden sm:inline">รีเซ็ต</span>
           </Button>
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <Card className="p-3.5 border-l-4 border-l-amber-500 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-semibold text-muted-foreground uppercase">
-              คิวงานรอมอบหมาย
-            </p>
-            <p className="text-2xl font-bold text-amber-600 tabular-nums">
-              {stats.pendingCount}
-            </p>
-            <p className="text-[10px] text-muted-foreground">ยังไม่มีช่างรับผิดชอบ</p>
-          </div>
-          <div className="h-9 w-9 rounded-lg bg-amber-100 text-amber-700 grid place-items-center">
-            <Clock className="h-5 w-5" />
-          </div>
-        </Card>
-
-        <Card className="p-3.5 border-l-4 border-l-red-500 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-semibold text-muted-foreground uppercase">
-              งานวิกฤติรอด่วน
-            </p>
-            <p className="text-2xl font-bold text-red-600 tabular-nums">
-              {stats.criticalPending}
-            </p>
-            <p className="text-[10px] text-muted-foreground">ต้องจ่ายงานทันที</p>
-          </div>
-          <div className="h-9 w-9 rounded-lg bg-red-100 text-red-600 grid place-items-center">
-            <AlertTriangle className="h-5 w-5" />
-          </div>
-        </Card>
-
-        <Card className="p-3.5 border-l-4 border-l-blue-500 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-semibold text-muted-foreground uppercase">
-              กำลังดำเนินการ (Doing)
-            </p>
-            <p className="text-2xl font-bold text-blue-600 tabular-nums">
-              {stats.doingCount}
-            </p>
-            <p className="text-[10px] text-muted-foreground">ช่างกำลังปฏิบัติงาน</p>
-          </div>
-          <div className="h-9 w-9 rounded-lg bg-blue-100 text-blue-700 grid place-items-center">
-            <Wrench className="h-5 w-5" />
-          </div>
-        </Card>
-
-        <Card className="p-3.5 border-l-4 border-l-emerald-500 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-semibold text-muted-foreground uppercase">
-              ช่างพร้อมรับงาน
-            </p>
-            <p className="text-2xl font-bold text-emerald-600 tabular-nums">
-              {stats.availableTechs} / {technicians.length}
-            </p>
-            <p className="text-[10px] text-muted-foreground">มีงานว่าง หรือ &le; 1 งาน</p>
-          </div>
-          <div className="h-9 w-9 rounded-lg bg-emerald-100 text-emerald-700 grid place-items-center">
-            <Users className="h-5 w-5" />
-          </div>
-        </Card>
-      </div>
+      {/* ── ② KPI Cards (same as OverviewSection KpiCard) ── */}
+      <section aria-label="ตัวเลขการจ่ายงาน" className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+        <DispatchKpiCard
+          label="รอมอบหมาย"
+          value={stats.pendingCount}
+          sub="ยังไม่มีช่างรับผิดชอบ"
+          accentClass="border-l-amber-500"
+          visual={<Clock className="h-11 w-11 rounded-lg bg-amber-50 p-2.5 text-amber-700" />}
+        />
+        <DispatchKpiCard
+          label="วิกฤติรอจ่ายงาน"
+          value={stats.criticalPending}
+          sub="ต้องจ่ายงานทันที"
+          accentClass="border-l-destructive"
+          visual={<AlertTriangle className="h-11 w-11 rounded-lg bg-red-50 p-2.5 text-destructive" />}
+        />
+        <DispatchKpiCard
+          label="กำลังดำเนินการ"
+          value={stats.doingCount}
+          sub="ช่างกำลังปฏิบัติงาน"
+          accentClass="border-l-primary"
+          visual={<Wrench className="h-11 w-11 rounded-lg bg-primary/10 p-2.5 text-primary" />}
+        />
+        <DispatchKpiCard
+          label="ช่างพร้อมรับงาน"
+          value={
+            <>
+              {stats.availableTechs}
+              <span className="text-lg font-semibold text-muted-foreground"> / {technicians.length}</span>
+            </>
+          }
+          sub="ว่าง หรือมีงาน ≤ 1"
+          accentClass="border-l-success"
+          visual={
+            <div className="flex w-24 gap-0.5">
+              {Array.from({ length: 10 }, (_, index) => (
+                <span key={index} className={cn("h-4 min-w-0 flex-1 rounded-sm", index < availableSegments ? "bg-primary" : "bg-muted")} />
+              ))}
+            </div>
+          }
+        />
+      </section>
 
       {/* ── Main Dispatch Workspace: 2-Column Layout ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* ── Left Column (7 Cols): Pending Work Order Dispatch Queue ── */}
-        <div className="lg:col-span-7 space-y-3.5">
-          <Card className="p-4 border">
-            <div className="flex items-center justify-between pb-3 border-b border-border">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
-                <h3 className="font-bold text-sm text-foreground">
-                  คิวงานที่รอมอบหมาย (Dispatch Queue)
-                </h3>
-                <Badge variant="secondary" className="text-xs">
-                  {pendingQueue.length} รายการ
-                </Badge>
-              </div>
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12 items-start">
+        {/* ── ③④ Left: Dispatch Queue ── */}
+        <Card className="lg:col-span-7 min-w-0 space-y-4 p-4 sm:p-5">
+          <PanelTitle icon={<ListOrdered className="h-5 w-5" />} title="คิวรอมอบหมาย" count={`${pendingQueue.length} รายการ`} />
 
-              <div className="text-xs text-muted-foreground">
-                เรียงตาม: <strong className="text-foreground">ความสำคัญ & ความเร่งด่วน</strong>
-              </div>
-            </div>
-
-            {/* Filter Bar */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-3">
-              <div className="sm:col-span-6 relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+          <div className="space-y-1.5">
+            <div className="flex flex-col md:flex-row gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="ค้นหาตามรหัสงาน, อาการแจ้ง, เครื่องจักร..."
+                  placeholder="ค้นหารหัสงาน, อาการ, เครื่องจักร..."
                   value={queueSearch}
                   onChange={(e) => setQueueSearch(e.target.value)}
-                  className="h-9 pl-8 text-xs rounded-md"
+                  className="pl-9 h-10 sm:h-[38px] text-xs"
                 />
               </div>
-
-              <div className="sm:col-span-3">
-                <Select
-                  value={queueCategory}
-                  onValueChange={setQueueCategory}
-                >
-                  <SelectTrigger aria-label="กรองตามหมวดหมู่" className="w-full h-9 text-xs font-medium shadow-xs">
-                    <SelectValue placeholder="📁 ทุกหมวดหมู่" />
+              <div className="grid grid-cols-2 gap-2 md:w-[340px]">
+                <Select value={queueCategory} onValueChange={setQueueCategory}>
+                  <SelectTrigger aria-label="กรองตามหมวดหมู่" className={FILTER_TRIGGER}>
+                    <SelectValue placeholder="หมวดหมู่: ทั้งหมด" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">📁 ทุกหมวดหมู่</SelectItem>
+                    <SelectItem value="all" className="text-xs font-semibold">หมวดหมู่: ทั้งหมด</SelectItem>
                     {Object.entries(CATEGORY_LABEL).map(([val, label]) => (
-                      <SelectItem key={val} value={val}>
+                      <SelectItem key={val} value={val} className="text-xs">
                         {label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
 
-              <div className="sm:col-span-3">
-                <Select
-                  value={queuePriority}
-                  onValueChange={setQueuePriority}
-                >
-                  <SelectTrigger aria-label="กรองตามความสำคัญ" className="w-full h-9 text-xs font-medium shadow-xs">
-                    <SelectValue placeholder="⚡ ทุกความสำคัญ" />
+                <Select value={queuePriority} onValueChange={setQueuePriority}>
+                  <SelectTrigger aria-label="กรองตามความสำคัญ" className={FILTER_TRIGGER}>
+                    <SelectValue placeholder="ความสำคัญ: ทั้งหมด" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">⚡ ทุกความสำคัญ</SelectItem>
+                    <SelectItem value="all" className="text-xs font-semibold">ความสำคัญ: ทั้งหมด</SelectItem>
                     {Object.entries(PRIORITY_LABEL).map(([val, label]) => (
-                      <SelectItem key={val} value={val}>
+                      <SelectItem key={val} value={val} className="text-xs">
                         {label}
                       </SelectItem>
                     ))}
@@ -395,283 +396,210 @@ export default function DispatchSection({
                 </Select>
               </div>
             </div>
+            <p className="text-xs text-muted-foreground">เรียงตามความสำคัญ → เวลาที่แจ้ง</p>
+          </div>
 
-            {/* Cards Queue List */}
-            <div className="space-y-3 mt-4 max-h-[580px] overflow-y-auto pr-1">
-              {pendingQueue.length === 0 ? (
-                <div className="py-12 text-center text-muted-foreground border border-dashed rounded-xl">
-                  <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto mb-2 opacity-70" />
-                  <p className="text-sm font-semibold text-foreground">
-                    ไม่มีงานค้างที่รอมอบหมาย
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    งานทั้งหมดได้รับการจ่ายให้ช่างผู้รับผิดชอบเรียบร้อยแล้ว
-                  </p>
-                </div>
-              ) : (
-                pendingQueue.map((req) => {
-                  const isCritical = req.priority === "critical";
-                  const isHigh = req.priority === "high";
-
-                  return (
-                    <div
-                      key={req.request_id}
-                      className={cn(
-                        "p-4 rounded-xl border bg-card transition-all hover:shadow-sm space-y-3",
-                        isCritical
-                          ? "border-red-300 dark:border-red-900 bg-red-50/20"
-                          : isHigh
-                          ? "border-amber-300 dark:border-amber-900 bg-amber-50/20"
-                          : "border-border"
-                      )}
-                    >
-                      {/* Ticket Header */}
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-xs text-foreground bg-muted/60 px-2 py-0.5 rounded">
-                            {req.request_id}
-                          </span>
-                          <Badge
-                            variant="outline"
-                            className={cn(
-                              "text-[10px] font-semibold",
-                              isCritical
-                                ? "bg-red-500/10 text-red-600 border-red-200"
-                                : isHigh
-                                ? "bg-amber-500/10 text-amber-700 border-amber-200"
-                                : "bg-blue-500/10 text-blue-700 border-blue-200"
-                            )}
-                          >
-                            {isCritical && (
-                              <span className="inline-block w-1.5 h-1.5 rounded-full bg-red-500 mr-1 animate-ping" />
-                            )}
-                            {PRIORITY_LABEL[req.priority] || req.priority}
-                          </Badge>
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] bg-background text-muted-foreground"
-                          >
-                            {CATEGORY_LABEL[req.category as keyof typeof CATEGORY_LABEL] || req.category}
-                          </Badge>
-                        </div>
-
-                        <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                          <Clock className="h-3 w-3" />
-                          แจ้งเมื่อ {timeAgo(req.reported_time)}
-                        </span>
-                      </div>
-
-                      {/* Issue summary & location */}
-                      <div>
-                        <h4 className="font-bold text-sm text-foreground leading-snug">
-                          {req.issue_summary}
-                        </h4>
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground mt-1">
-                          <span className="flex items-center gap-1">
-                            <MapPin className="h-3 w-3 text-amber-600" />
-                            {req.asset_name} ({req.asset_location})
-                          </span>
-                          <span>•</span>
-                          <span>ผู้แจ้ง: {req.reported_by}</span>
-                        </div>
-                      </div>
-
-                      {/* Action Bar */}
-                      <div className="pt-2 border-t border-border/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                        <div className="flex items-center gap-1.5 text-xs">
-                          {req.assigned_to ? (
-                            <span className="text-muted-foreground">
-                              ช่างเดิม:{" "}
-                              <strong className="text-foreground">
-                                {TECHNICIAN_MAP[req.assigned_to]?.name || req.assigned_to}
-                              </strong>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-amber-600 font-medium">
-                              <Sparkles className="h-3 w-3" />
-                              รอมอบหมายช่างผู้รับผิดชอบ
-                            </span>
-                          )}
-                        </div>
-
-                        <Button
-                          size="sm"
-                          onClick={() => setActiveModalReq(req)}
-                          className="h-8.5 px-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 self-end sm:self-auto rounded-lg"
-                        >
-                          <UserCheck className="h-3.5 w-3.5" />
-                          <span>{req.assigned_to ? "เปลี่ยนช่างที่รับผิดชอบ" : "มอบหมายงานนี้"}</span>
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </Card>
-        </div>
-
-        {/* ── Right Column (5 Cols): Technician Availability & Workload Matrix ── */}
-        <div className="lg:col-span-5 space-y-3.5">
-          <Card className="p-4 border">
-            <div className="flex items-center justify-between pb-3 border-b border-border">
-              <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-primary" />
-                <h3 className="font-bold text-sm text-foreground">
-                  สถานะความพร้อมทีมช่าง (Technicians)
-                </h3>
+          <div className="space-y-3 max-h-[580px] overflow-y-auto pr-1">
+            {pendingQueue.length === 0 ? (
+              <div className="py-12 text-center text-muted-foreground border border-dashed rounded-xl">
+                <CheckCircle2 className="h-8 w-8 text-success mx-auto mb-2 opacity-70" />
+                <p className="text-sm font-semibold text-foreground">ไม่มีงานค้างที่รอมอบหมาย</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  งานทั้งหมดได้รับการจ่ายให้ช่างผู้รับผิดชอบเรียบร้อยแล้ว
+                </p>
               </div>
-              <Badge variant="secondary" className="text-xs">
-                {filteredTechnicians.length} คน
-              </Badge>
-            </div>
-
-            {/* Filter Bar */}
-            <div className="space-y-2 pt-3">
-              <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                <Input
-                  placeholder="ค้นหาชื่อช่าง หรือ รหัส..."
-                  value={techSearch}
-                  onChange={(e) => setTechSearch(e.target.value)}
-                  className="h-9 pl-8 text-xs rounded-md"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <Select
-                  value={techDept}
-                  onValueChange={setTechDept}
-                >
-                  <SelectTrigger aria-label="เลือกแผนกช่าง" className="w-full h-9 text-xs font-medium shadow-xs">
-                    <SelectValue placeholder="🏢 ทุกแผนกช่าง" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">🏢 ทุกแผนกช่าง</SelectItem>
-                    <SelectItem value="elec">⚡ แผนกไฟฟ้า</SelectItem>
-                    <SelectItem value="mech">⚙️ แผนกเครื่องกล</SelectItem>
-                    <SelectItem value="hvac">❄️ แผนกระบบปรับอากาศ</SelectItem>
-                  </SelectContent>
-                </Select>
-
-                <Select
-                  value={techStatus}
-                  onValueChange={(val) => setTechStatus(val as any)}
-                >
-                  <SelectTrigger aria-label="เลือกสถานะความพร้อมช่าง" className="w-full h-9 text-xs font-medium shadow-xs">
-                    <SelectValue placeholder="👥 ทุกสถานะงาน" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">👥 ทุกสถานะงาน</SelectItem>
-                    <SelectItem value="available">🟢 ช่างว่าง (≤ 1 งาน)</SelectItem>
-                    <SelectItem value="busy">🟡 กำลังมีงาน (≥ 2 งาน)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            {/* Technician Cards List */}
-            <div className="space-y-2.5 mt-3 max-h-[580px] overflow-y-auto pr-1">
-              {filteredTechnicians.map((t) => {
-                const activeJobs = t.jobsStats.inProgress + t.jobsStats.assigned;
-                const isAvailable = activeJobs <= 1;
+            ) : (
+              pendingQueue.map((req) => {
+                const pill = PRIORITY_PILL[req.priority] || PRIORITY_PILL.medium;
+                const currentTech = req.assigned_to ? TECHNICIAN_MAP[req.assigned_to] : null;
 
                 return (
-                  <div
-                    key={t.id}
-                    className="p-3 rounded-xl border border-border bg-card space-y-2 hover:bg-muted/30 transition-colors"
+                  <Card
+                    key={req.request_id}
+                    className={cn(
+                      "p-4 shadow-2xs border-l-4 space-y-2.5",
+                      PRIORITY_ACCENT[req.priority] || "border-l-primary"
+                    )}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <div className="relative">
-                          <div
-                            className={cn(
-                              "h-9 w-9 rounded-full grid place-items-center text-white font-bold text-xs shrink-0",
-                              t.avatarColor || "bg-blue-600"
-                            )}
-                          >
-                            {t.avatarChar || t.name.charAt(0)}
-                          </div>
-                          <span
-                            className={cn(
-                              "absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ring-background",
-                              isAvailable ? "bg-emerald-500" : "bg-amber-500"
-                            )}
-                          />
-                        </div>
-
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-bold text-foreground">{t.name}</span>
-                            <span className="text-[10px] font-mono text-muted-foreground">
-                              ({t.id})
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-muted-foreground">
-                            {t.role} • {t.department}
-                          </p>
-                        </div>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono font-bold text-xs text-foreground bg-muted/60 px-2 py-0.5 rounded">
+                          {req.request_id}
+                        </span>
+                        <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap", pill.bg)}>
+                          <span className={cn("h-1.5 w-1.5 rounded-full", pill.dot)} />
+                          {PRIORITY_LABEL[req.priority] || req.priority}
+                        </span>
+                        <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium border bg-gray-50 text-gray-700 border-gray-200">
+                          {CATEGORY_LABEL[req.category as keyof typeof CATEGORY_LABEL] || req.category}
+                        </span>
                       </div>
-
-                      {/* Status badge */}
-                      <span
-                        className={cn(
-                          "text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0",
-                          activeJobs === 0
-                            ? "bg-emerald-100 text-emerald-800"
-                            : activeJobs === 1
-                            ? "bg-blue-100 text-blue-800"
-                            : "bg-amber-100 text-amber-800"
-                        )}
-                      >
-                        {activeJobs === 0 ? "ว่าง (0 งาน)" : `กำลังทำ ${activeJobs} งาน`}
+                      <span className="text-xs text-muted-foreground flex items-center gap-1">
+                        <Clock className="h-3 w-3" />
+                        {timeAgo(req.reported_time)}
                       </span>
                     </div>
 
-                    {/* Progress bar of workload */}
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                        <span>ภาระงาน (Active Workload)</span>
-                        <span>{activeJobs} / 3 งานสูงสุด</span>
-                      </div>
-                      <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
-                        <div
-                          className={cn(
-                            "h-full rounded-full transition-all",
-                            activeJobs === 0
-                              ? "bg-emerald-500 w-0"
-                              : activeJobs === 1
-                              ? "bg-blue-500 w-1/3"
-                              : activeJobs === 2
-                              ? "bg-amber-500 w-2/3"
-                              : "bg-red-500 w-full"
-                          )}
-                        />
+                    <div>
+                      <h4 className="font-bold text-sm text-foreground leading-snug">{req.issue_summary}</h4>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground mt-1">
+                        <span className="flex items-center gap-1">
+                          <MapPin className="h-3 w-3 text-amber-600 shrink-0" />
+                          {req.asset_name} · {req.asset_location}
+                        </span>
+                        <span>ผู้แจ้ง: {req.reported_by}</span>
                       </div>
                     </div>
 
-                    {/* Skills & Phone */}
-                    <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-muted-foreground pt-1 border-t border-border/40">
-                      <div className="flex flex-wrap gap-1">
-                        {t.skills.slice(0, 2).map((s) => (
-                          <span key={s} className="px-1.5 py-0.2 bg-muted rounded">
-                            {s}
-                          </span>
-                        ))}
+                    <div className="pt-2.5 border-t border-border/60 flex flex-wrap items-center justify-between gap-2">
+                      {currentTech || req.assigned_to ? (
+                        <div className="flex items-center gap-1.5 text-xs min-w-0">
+                          <div className="h-6 w-6 rounded-full bg-blue-100 text-blue-700 font-bold text-[10px] grid place-items-center shrink-0">
+                            {(currentTech?.name || req.assigned_to || "").charAt(0)}
+                          </div>
+                          <span className="text-muted-foreground">ช่างเดิม:</span>
+                          <strong className="text-foreground truncate">{currentTech?.name || req.assigned_to}</strong>
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded font-medium border border-amber-200">
+                          ยังไม่มีผู้รับงาน
+                        </span>
+                      )}
+
+                      {req.assigned_to ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setActiveModalReq(req)}
+                          className="h-8 px-2.5 text-xs font-semibold text-primary hover:text-primary-foreground hover:bg-primary border-primary/30 shadow-2xs gap-1.5 ml-auto"
+                        >
+                          <ArrowLeftRight className="h-3.5 w-3.5" />
+                          เปลี่ยนช่าง
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          onClick={() => setActiveModalReq(req)}
+                          className="h-8 px-3 text-xs font-semibold shadow-2xs gap-1.5 ml-auto"
+                        >
+                          <UserCheck className="h-3.5 w-3.5" />
+                          มอบหมายช่าง
+                        </Button>
+                      )}
+                    </div>
+                  </Card>
+                );
+              })
+            )}
+          </div>
+        </Card>
+
+        {/* ── ⑤⑥ Right: Technician workload ── */}
+        <Card className="lg:col-span-5 min-w-0 space-y-4 p-4 sm:p-5">
+          <PanelTitle icon={<Users className="h-5 w-5" />} title="ภาระงานทีมช่าง" count={`${filteredTechnicians.length} คน`} />
+
+          <div className="space-y-2">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="ค้นหาชื่อช่าง หรือรหัส..."
+                value={techSearch}
+                onChange={(e) => setTechSearch(e.target.value)}
+                className="pl-9 h-10 sm:h-[38px] text-xs"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Select value={techDept} onValueChange={setTechDept}>
+                <SelectTrigger aria-label="กรองตามแผนกช่าง" className={FILTER_TRIGGER}>
+                  <SelectValue placeholder="แผนก: ทั้งหมด" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all" className="text-xs font-semibold">แผนก: ทั้งหมด</SelectItem>
+                  <SelectItem value="elec" className="text-xs">⚡ ไฟฟ้า</SelectItem>
+                  <SelectItem value="mech" className="text-xs">⚙️ เครื่องกล</SelectItem>
+                  <SelectItem value="hvac" className="text-xs">❄️ ระบบปรับอากาศ</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select value={techStatus} onValueChange={(val) => setTechStatus(val as typeof techStatus)}>
+                <SelectTrigger aria-label="กรองตามสถานะช่าง" className={FILTER_TRIGGER}>
+                  <SelectValue placeholder="สถานะ: ทั้งหมด" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all" className="text-xs font-semibold">สถานะ: ทั้งหมด</SelectItem>
+                  <SelectItem value="available" className="text-xs">ว่าง (≤ 1 งาน)</SelectItem>
+                  <SelectItem value="busy" className="text-xs">มีงาน (≥ 2 งาน)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 max-h-[580px] overflow-y-auto pr-1">
+            {filteredTechnicians.length === 0 ? (
+              <div className="py-10 text-center text-sm text-muted-foreground border border-dashed rounded-xl">
+                ไม่พบช่างที่ตรงกับเงื่อนไข
+              </div>
+            ) : (
+              filteredTechnicians.map((t) => {
+                const activeJobs = t.jobsStats.inProgress + t.jobsStats.assigned;
+                const load = workloadStyle(activeJobs);
+                const loadPercent = Math.min(activeJobs / MAX_ACTIVE_JOBS, 1) * 100;
+
+                return (
+                  <Card key={t.id} className="p-3.5 sm:p-4 shadow-2xs space-y-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <div className="h-9 w-9 rounded-full bg-blue-100 text-blue-700 font-bold text-sm grid place-items-center shrink-0">
+                        {t.avatarChar || t.name.charAt(0)}
                       </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-foreground truncate">
+                          {t.name}{" "}
+                          <span className="text-[11px] font-normal text-muted-foreground">{t.id}</span>
+                        </p>
+                        <p className="text-xs text-muted-foreground truncate">
+                          {t.role} · {t.department}
+                        </p>
+                      </div>
+                      <span className={cn("shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap", load.pill)}>
+                        {load.label}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_2.5rem] items-center gap-2 text-xs">
+                      <span className="text-muted-foreground">ภาระงาน</span>
+                      <span
+                        role="progressbar"
+                        aria-label={`ภาระงานของ ${t.name}`}
+                        aria-valuenow={activeJobs}
+                        aria-valuemax={MAX_ACTIVE_JOBS}
+                        className="block h-3 overflow-hidden rounded-full bg-muted"
+                      >
+                        <span className={cn("block h-full rounded-full", load.bar)} style={{ width: `${loadPercent}%` }} />
+                      </span>
+                      <span className="text-right font-semibold tabular-nums">
+                        {activeJobs}/{MAX_ACTIVE_JOBS}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1">
+                      {t.skills.slice(0, 2).map((s) => (
+                        <span key={s} className="px-2 py-px rounded-full border border-border bg-background text-[11px] text-muted-foreground">
+                          {s}
+                        </span>
+                      ))}
                       {t.phone && (
-                        <span className="flex items-center gap-1 ml-auto">
-                          <Phone className="h-2.5 w-2.5" />
+                        <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
+                          <Phone className="h-3 w-3" />
                           {t.phone}
                         </span>
                       )}
                     </div>
-                  </div>
+                  </Card>
                 );
-              })}
-            </div>
-          </Card>
-        </div>
+              })
+            )}
+          </div>
+        </Card>
       </div>
 
       {/* ── Assign Work Modal ── */}

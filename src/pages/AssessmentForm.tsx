@@ -1,3 +1,4 @@
+import { AppNavbar } from "@/components/AppNavbar";
 import { useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -11,6 +12,7 @@ import {
   timeAgo,
 } from "@/lib/mockData";
 import { requestStore, useRequest, useRequests } from "@/lib/requestStore";
+import { ensureWritable } from "@/lib/trialStore";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -203,6 +205,7 @@ const AssessmentForm = () => {
     setParts((prev) => prev.filter((p) => p.part_id !== partId));
 
   const applyStatusAction = (nextStatus: Status, actionLabel: string) => {
+    if (!ensureWritable()) return;
     requestStore.setStatus(request.request_id, nextStatus, "TECH001", {
       actorName: TECHNICIAN_NAME,
       note: `อัปเดตสถานะผ่านปุ่ม ${actionLabel}`,
@@ -214,6 +217,7 @@ const AssessmentForm = () => {
 
   const handleSave = () => {
     if (!request) return;
+    if (!ensureWritable()) return;
     if (!resultText.trim()) {
       toast.error("กรุณากรอกผลการประเมินหน้างาน");
       return;
@@ -260,20 +264,20 @@ const AssessmentForm = () => {
 
   return (
     <div className="min-h-screen bg-background pb-36">
-      <header className="sticky top-0 z-20 bg-gradient-primary text-primary-foreground shadow-md">
-        <div className="container py-3 flex items-center gap-3">
-          <Button variant="ghost" size="icon" className="text-primary-foreground hover:bg-white/10" onClick={() => navigate("/board")}>
+      <AppNavbar
+        role="technician"
+        title="ประเมินหน้างานและบันทึกผล"
+        subtitle={request.request_id}
+        className="sticky top-0 z-20"
+        leading={
+          <Button variant="ghost" size="icon" className="text-primary-foreground hover:bg-white/10" aria-label="ย้อนกลับ" onClick={() => navigate("/board")}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
-          <div className="min-w-0 flex-1">
-            <div className="text-xs uppercase tracking-wider text-primary-foreground/70 font-mono">
-              {request.request_id}
-            </div>
-            <h1 className="font-bold truncate">ประเมินหน้างานและบันทึกผล</h1>
-          </div>
+        }
+        actions={
           <PriorityBadge priority={request.priority} />
-        </div>
-      </header>
+        }
+      />
 
       <main className="container pt-6 grid lg:grid-cols-[380px_1fr] gap-6">
         <aside className="lg:sticky lg:top-24 lg:self-start space-y-4">

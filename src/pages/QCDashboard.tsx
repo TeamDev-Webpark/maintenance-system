@@ -1,11 +1,12 @@
+import { AppNavbar } from "@/components/AppNavbar";
 import { useState, useMemo, useEffect } from "react";
 import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import {
-  ClipboardCheck, LogOut, Plus, Calendar, Clock, CheckCircle2,
+  ClipboardCheck, Plus, Calendar, Clock, CheckCircle2,
   AlertTriangle, XCircle, ChevronRight, User, Filter, Search,
   ArrowLeft, MapPin, BarChart3, Activity, ExternalLink, Wrench,
   FileSpreadsheet, Sparkles, Layers, Sliders, Trash2, Eye, PenTool,
-  Check, FileText, CheckSquare, Settings2, Menu, X,
+  Check, FileText, CheckSquare, Settings2, X,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -849,29 +850,19 @@ export default function QCDashboard() {
   return (
     <div className="fixed inset-0 flex flex-col bg-background text-slate-800 overflow-hidden">
       {/* ─── Topbar ────────────────────────────────────────────────────────── */}
-      <header className="shrink-0 z-30 bg-gradient-primary text-primary-foreground shadow-md">
-        <div className="px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            {/* Mobile menu toggle */}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="lg:hidden text-primary-foreground hover:bg-white/10"
-              onClick={() => setSidebarOpen((o) => !o)}
-            >
-              {sidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </Button>
-
-            <div className="h-9 w-9 rounded-md bg-secondary grid place-items-center shrink-0">
-              <ClipboardCheck className="h-5 w-5 text-secondary-foreground" />
-            </div>
-
-            <div>
-              <div className="text-xs uppercase tracking-wider text-primary-foreground/70">FixFlow CMMS</div>
-              <h1 className="font-bold text-base sm:text-lg">ระบบควบคุมคุณภาพ (QC Center)</h1>
-            </div>
-          </div>
-
+      <AppNavbar
+        role="qc"
+        profileSummary={[
+          { label: "กำหนดการทั้งหมด", value: kpi.total, dot: "bg-slate-500" },
+          { label: "กำลังตรวจ", value: kpi.inProgress, dot: "bg-cyan-500" },
+          { label: "ตรวจเสร็จแล้ว", value: kpi.done, dot: "bg-emerald-500" },
+          { label: "ไม่ได้ตรวจ", value: kpi.missed, dot: "bg-red-500" },
+          { label: "Compliance", value: `${kpi.compliance}%`, dot: "bg-amber-500" },
+        ]}
+        subtitle="QC Center"
+        title="ระบบควบคุมคุณภาพ"
+        menu={{ open: sidebarOpen, toggle: () => setSidebarOpen((open) => !open) }}
+        actions={
           <div className="flex items-center gap-2">
             <span className="hidden sm:inline-flex rounded-full bg-white/10 px-3 py-1 text-xs font-semibold">
               Compliance {kpi.compliance}%
@@ -886,14 +877,14 @@ export default function QCDashboard() {
             </Button>
             <Button
               size="sm"
-              className="bg-white text-primary hover:bg-white/90 gap-1.5 font-bold shadow-sm"
+              className="gap-1.5 font-bold shadow-sm"
               onClick={() => setShowNewSchedule(true)}
             >
               <Plus className="h-4 w-4" /> สร้างกำหนดการ
             </Button>
           </div>
-        </div>
-      </header>
+        }
+      />
 
       {/* ─── Body: Sidebar + Main Content ──────────────────────────────────── */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
@@ -914,17 +905,7 @@ export default function QCDashboard() {
             sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
           )}
         >
-          {/* User Card */}
-          <div className="p-4 border-b border-sidebar-border shrink-0 flex items-center justify-between">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="h-10 w-10 rounded-full bg-secondary grid place-items-center text-secondary-foreground font-bold text-sm shrink-0">
-                QC
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-sidebar-foreground truncate">ณัฐพงศ์ สุขใจ</p>
-                <p className="text-xs text-sidebar-foreground/60 truncate">QC001 · Quality Control</p>
-              </div>
-            </div>
+          <div className="flex shrink-0 justify-end border-b border-sidebar-border p-2 lg:hidden">
             <button
               onClick={() => setSidebarOpen(false)}
               className="lg:hidden text-sidebar-foreground/60 hover:text-sidebar-foreground p-1 shrink-0"
@@ -948,7 +929,7 @@ export default function QCDashboard() {
                   className={cn(
                     "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-all duration-150",
                     isActive
-                      ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm font-bold"
+                      ? "bg-sidebar-primary text-sidebar-primary-foreground ring-1 ring-inset ring-brand/50 shadow-sm font-bold"
                       : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                   )}
                 >
@@ -979,37 +960,6 @@ export default function QCDashboard() {
               );
             })}
           </nav>
-
-          {/* Mini KPI Summary in Sidebar */}
-          <div className="p-3 border-t border-sidebar-border space-y-2 shrink-0">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-sidebar-foreground/40 px-1">สรุปด่วน QC</p>
-            {[
-              { label: "กำหนดการทั้งหมด", value: kpi.total, dot: "bg-primary" },
-              { label: "กำลังตรวจ", value: kpi.inProgress, dot: "bg-cyan-500" },
-              { label: "ตรวจเสร็จแล้ว", value: kpi.done, dot: "bg-emerald-500" },
-              { label: "ไม่ได้ตรวจ", value: kpi.missed, dot: "bg-red-500" },
-              { label: "Compliance", value: `${kpi.compliance}%`, dot: "bg-amber-500" },
-            ].map((s) => (
-              <div key={s.label} className="flex items-center justify-between px-1 text-xs text-sidebar-foreground/70">
-                <div className="flex items-center gap-2">
-                  <span className={cn("h-2 w-2 rounded-full", s.dot)} />
-                  <span>{s.label}</span>
-                </div>
-                <span className="font-semibold tabular-nums text-sidebar-foreground">{s.value}</span>
-              </div>
-            ))}
-          </div>
-
-          {/* Logout button */}
-          <div className="p-3 border-t border-sidebar-border shrink-0">
-            <button
-              onClick={() => navigate("/")}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors text-sm"
-            >
-              <LogOut className="h-4 w-4" />
-              ออกจากระบบ
-            </button>
-          </div>
         </aside>
 
         {/* ── Main Content Area ── */}

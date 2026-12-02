@@ -1,3 +1,4 @@
+import { AppNavbar } from "@/components/AppNavbar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import {
   WorkRequest,
 } from "@/lib/mockData";
 import { requestStore, useRequests } from "@/lib/requestStore";
+import { ensureWritable } from "@/lib/trialStore";
 import {
   AlertCircle,
   Bell,
@@ -29,7 +31,6 @@ import {
   Gauge,
   ImagePlus,
   History,
-  LogOut,
   PencilLine,
   MapPin,
   Paperclip,
@@ -157,12 +158,7 @@ const RequestForm = () => {
   const currentUserId = currentUser.emp_id || "REQ042";
   const currentDepartment = currentUser.department || "ฝ่ายผลิต";
 
-  const handleLogout = () => {
-    sessionStorage.removeItem("fixflow_user");
-    toast.success("ออกจากระบบเรียบร้อยแล้ว");
-    navigate("/");
-  };
-  const photoInputRef = useRef<HTMLInputElement>(null);
+ const photoInputRef = useRef<HTMLInputElement>(null);
   const qrImageInputRef = useRef<HTMLInputElement>(null);
   const toastedNotificationIdsRef = useRef<Set<string>>(new Set());
 
@@ -396,6 +392,7 @@ const RequestForm = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!ensureWritable()) return;
     if (
       !assetId.trim() ||
       !assetType.trim() ||
@@ -687,58 +684,50 @@ const RequestForm = () => {
   return (
     <div className="min-h-screen bg-background pb-16 ">
       {/* Top bar */}
-      <header className="sticky top-0 z-20 bg-gradient-primary text-primary-foreground shadow-md">
-        <div className="w-full px-4 sm:px-6 lg:px-8 py-3 flex items-center gap-3">
-          <div className="h-9 w-9 rounded-md bg-secondary grid place-items-center shrink-0">
-            <ClipboardList className="h-5 w-5 text-secondary-foreground" />
+      <AppNavbar
+        role="requester"
+        profileSummary={[
+          { label: "งานที่ฉันแจ้ง", value: myRequests.length, dot: "bg-slate-500" },
+          { label: "งานวิกฤติ", value: myRequests.filter((request) => request.priority === "critical").length, dot: "bg-red-500" },
+          { label: "แจ้งเตือนที่ยังไม่อ่าน", value: unreadCount, dot: "bg-blue-500" },
+          { label: "เสร็จสิ้น", value: myRequests.filter((request) => request.status === "complete").length, dot: "bg-emerald-500" },
+        ]}
+        subtitle="Requester"
+        title="แจ้งซ่อม"
+        className="sticky top-0 z-20"
+        actions={
+          <div className="flex items-center gap-1 sm:gap-2">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-primary-foreground hover:bg-white/10 relative"
+              onClick={() => navigate("/notifications")}
+              aria-label="ศูนย์แจ้งเตือน"
+            >
+              <Bell className="h-5 w-5" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 rounded-full bg-secondary text-secondary-foreground text-[10px] leading-4 text-center px-1">
+                  {Math.min(unreadCount, 99)}
+                </span>
+              )}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-primary-foreground hover:bg-white/10 relative"
+              onClick={() => setHistoryOpen((prev) => !prev)}
+              aria-label="ดูประวัติรายการที่ฉันแจ้ง"
+            >
+              <History className="h-5 w-5" />
+              {myRequests.length > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 rounded-full bg-secondary text-secondary-foreground text-[10px] leading-4 text-center px-1">
+                  {Math.min(myRequests.length, 99)}
+                </span>
+              )}
+            </Button>
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-xs uppercase tracking-wider text-primary-foreground/70">
-              Requester · แจ้งซ่อม
-            </div>
-            <h1 className="font-bold truncate">{currentUserName} · {currentUserId}</h1>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="text-primary-foreground hover:bg-white/10 relative"
-            onClick={() => navigate("/notifications")}
-            aria-label="ศูนย์แจ้งเตือน"
-          >
-            <Bell className="h-5 w-5" />
-            {unreadCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 rounded-full bg-secondary text-secondary-foreground text-[10px] leading-4 text-center px-1">
-                {Math.min(unreadCount, 99)}
-              </span>
-            )}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="text-primary-foreground hover:bg-white/10 relative"
-            onClick={() => setHistoryOpen((prev) => !prev)}
-            aria-label="ดูประวัติรายการที่ฉันแจ้ง"
-          >
-            <History className="h-5 w-5" />
-            {myRequests.length > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 rounded-full bg-secondary text-secondary-foreground text-[10px] leading-4 text-center px-1">
-                {Math.min(myRequests.length, 99)}
-              </span>
-            )}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-9 px-2 sm:px-3 text-primary-foreground/90 hover:text-white hover:bg-white/10 gap-1.5 text-xs sm:text-sm font-medium transition-colors shrink-0"
-            onClick={handleLogout}
-            title="ออกจากระบบ"
-            aria-label="ออกจากระบบ"
-          >
-            <LogOut className="h-4 w-4 text-rose-300" />
-            <span className="hidden sm:inline">ออกจากระบบ</span>
-          </Button>
-        </div>
-      </header>
+        }
+      />
 
       <main className="w-full px-4 sm:px-6 lg:px-8 pt-6 grid  gap-0">
         {/* Form */}

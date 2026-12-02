@@ -1,3 +1,4 @@
+import { AppNavbar } from "@/components/AppNavbar";
 import React, { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -43,6 +44,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { useRequests, requestStore } from "@/lib/requestStore";
+import { ensureWritable } from "@/lib/trialStore";
 import {
   WorkRequest,
   TECHNICIAN_MAP,
@@ -58,16 +60,16 @@ import { cn } from "@/lib/utils";
 const STATUS_BADGE: Record<string, { bg: string; text: string; border: string }> = {
   open:     { bg: "bg-blue-50",   text: "text-blue-700",   border: "border-blue-200" },
   assess:   { bg: "bg-indigo-50", text: "text-indigo-700", border: "border-indigo-200" },
-  waiting:  { bg: "bg-amber-50",  text: "text-amber-700",  border: "border-amber-200" },
-  doing:    { bg: "bg-cyan-50",   text: "text-cyan-700",   border: "border-cyan-200" },
+  waiting:  { bg: "bg-amber-100", text: "text-amber-800",  border: "border-amber-200" },
+  doing:    { bg: "bg-blue-100",  text: "text-blue-800",  border: "border-blue-200" },
   done:     { bg: "bg-teal-50",   text: "text-teal-700",   border: "border-teal-200" },
   qc1:      { bg: "bg-purple-50", text: "text-purple-700", border: "border-purple-200" },
   qc2:      { bg: "bg-violet-50", text: "text-violet-700", border: "border-violet-200" },
-  complete: { bg: "bg-emerald-50", text: "text-emerald-700", border: "border-emerald-200" },
+  complete: { bg: "bg-green-100", text: "text-green-800", border: "border-green-200" },
 };
 
 const PRIORITY_BADGE: Record<string, { bg: string; text: string; dot: string }> = {
-  critical: { bg: "bg-red-50 text-red-700 border-red-200", dot: "bg-red-500", text: "วิกฤติ" },
+  critical: { bg: "bg-red-100 text-red-800 border-red-200", dot: "bg-red-500", text: "วิกฤติ" },
   high:     { bg: "bg-orange-50 text-orange-700 border-orange-200", dot: "bg-orange-500", text: "สูง" },
   medium:   { bg: "bg-blue-50 text-blue-700 border-blue-200", dot: "bg-blue-500", text: "ปานกลาง" },
   normal:   { bg: "bg-blue-50 text-blue-700 border-blue-200", dot: "bg-blue-500", text: "ปกติ" },
@@ -127,6 +129,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
 
   // Handle Save from Unified Edit Modal
   const handleEditConfirm = (payload: EditWorkOrderPayload) => {
+    if (!ensureWritable()) return;
     // 1. Update in request store
     requestStore.setStatus(payload.requestId, payload.status, payload.technicianId, {
       actorName: "Superadmin (SA001)",
@@ -151,6 +154,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
   const handleCancelSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!cancelModalReq) return;
+    if (!ensureWritable()) return;
 
     requestStore.setStatus(cancelModalReq.request_id, "done", undefined, {
       actorName: "Superadmin",
@@ -164,19 +168,6 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
   };
 
   const hasActiveFilters = searchTerm || statusFilter !== "all" || priorityFilter !== "all" || categoryFilter !== "all";
-
-  // Dispatch view mode
-  if (viewMode === "dispatch") {
-    return (
-      <div className={cn(embedded ? "space-y-4" : "min-h-screen bg-muted/20 flex flex-col p-4 sm:p-6")}>
-        <DispatchSection
-          onNavigateToWorkOrders={() => setViewMode("table")}
-          onSwitchToTableView={() => setViewMode("table")}
-          totalRequestsCount={requests.length}
-        />
-      </div>
-    );
-  }
 
   const viewToggle = (
     <div className="flex items-center border border-border rounded-lg p-0.5 bg-muted/40 shrink-0">
@@ -207,50 +198,49 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
     </div>
   );
 
+  const navbar = (
+    <AppNavbar
+      role="superadmin"
+      subtitle="มอบหมาย & ปรับสถานะ"
+      title="จัดการงานซ่อมบำรุงแบบรวมศูนย์"
+      className="sticky top-0"
+      actions={<div className="rounded-lg bg-background text-foreground">{viewToggle}</div>}
+      leading={
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => navigate("/superadmin/dashboard")}
+          className="shrink-0 text-white hover:bg-white/10"
+          aria-label="กลับไปแดชบอร์ดหลัก"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </Button>
+      }
+    />
+  );
+
+  // Dispatch view mode
+  if (viewMode === "dispatch") {
+    return (
+      <div className={cn(embedded ? "space-y-4" : "min-h-screen bg-muted/20 flex flex-col")}>
+        {!embedded && navbar}
+        <div className={embedded ? undefined : "p-4 sm:p-6"}>
+          <DispatchSection
+            onNavigateToWorkOrders={() => setViewMode("table")}
+            onSwitchToTableView={() => setViewMode("table")}
+            totalRequestsCount={requests.length}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={cn(
       embedded ? "space-y-4 sm:space-y-5" : "min-h-screen bg-muted/20 flex flex-col"
     )}>
       {/* ── Standalone Top Header ── */}
-      {!embedded && (
-        <header className="bg-background border-b border-border sticky top-0 z-30 shadow-2xs">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => navigate("/superadmin/dashboard")}
-                  className="h-8 px-2 sm:px-2.5 text-xs text-muted-foreground hover:text-foreground"
-                >
-                  <ArrowLeft className="h-4 w-4 sm:mr-1" />
-                  <span className="hidden sm:inline">แดชบอร์ดหลัก</span>
-                  <span className="sm:hidden">แดชบอร์ด</span>
-                </Button>
-              </div>
-
-              {viewToggle}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-sm sm:text-lg font-bold text-foreground flex items-center gap-1.5 sm:gap-2">
-                    <Wrench className="h-4 w-4 sm:h-5 sm:w-5 text-primary shrink-0" />
-                    <span>จัดการงานซ่อมบำรุงแบบรวมศูนย์</span>
-                  </h1>
-                  <Badge className="hidden sm:inline-flex bg-primary/10 text-primary border-primary/20 text-[10px] px-2 py-0.5 whitespace-nowrap">
-                    มอบหมาย & ปรับสถานะ
-                  </Badge>
-                </div>
-                <p className="text-[11px] sm:text-xs text-muted-foreground mt-0.5">
-                  แตะที่ไอคอนดินสอ (<Pencil className="inline h-3 w-3 text-primary -mt-0.5 ml-1 mr-0.5" />แก้ไข) ในแต่ละรายการเพื่อจัดการงานทันที
-                </p>
-              </div>
-            </div>
-          </div>
-        </header>
-      )}
+      {!embedded && navbar}
 
       {/* ── Embedded Action Bar (Inside Superadmin Dashboard) ── */}
       {embedded && (
@@ -283,52 +273,52 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
       )}>
 
         {/* ── KPI Metric Cards (Grid layout - Displays all cards simultaneously without horizontal scrolling) ── */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-2 sm:gap-3.5">
-          <Card className="col-span-2 md:col-span-1 p-3 sm:p-3.5 border-l-4 border-l-blue-500 shadow-2xs rounded-xl bg-card">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3.5 md:grid-cols-5 md:gap-2">
+          <Card className="col-span-2 md:col-span-1 flex min-h-[105px] flex-col justify-center px-3 py-2 border-l-4 border-l-blue-500 shadow-2xs rounded-xl bg-card">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-[11px] sm:text-xs font-medium text-muted-foreground">งานทั้งหมด</p>
-                <p className="text-xl sm:text-2xl font-bold mt-0.5">{stats.total}</p>
+                <p className="text-xs font-medium text-muted-foreground">งานทั้งหมด</p>
+                <p className="mt-0.5 text-2xl font-bold leading-none tabular-nums">{stats.total}</p>
               </div>
               <Wrench className="h-5 w-5 sm:h-6 sm:w-6 text-blue-500/40 shrink-0" />
             </div>
           </Card>
 
-          <Card className="col-span-1 p-3 sm:p-3.5 border-l-4 border-l-cyan-500 shadow-2xs rounded-xl bg-card">
+          <Card className="col-span-1 flex min-h-[105px] flex-col justify-center px-3 py-2 border-l-4 border-l-cyan-500 shadow-2xs rounded-xl bg-card">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-[11px] sm:text-xs font-medium text-muted-foreground">กำลังซ่อม</p>
-                <p className="text-xl sm:text-2xl font-bold mt-0.5 text-cyan-600">{stats.active}</p>
+                <p className="text-xs font-medium text-muted-foreground">กำลังซ่อม</p>
+                <p className="mt-0.5 text-2xl font-bold leading-none tabular-nums text-cyan-600">{stats.active}</p>
               </div>
               <Clock className="h-5 w-5 sm:h-6 sm:w-6 text-cyan-500/40 shrink-0" />
             </div>
           </Card>
 
-          <Card className="col-span-1 p-3 sm:p-3.5 border-l-4 border-l-amber-500 shadow-2xs rounded-xl bg-card">
+          <Card className="col-span-1 flex min-h-[105px] flex-col justify-center px-3 py-2 border-l-4 border-l-amber-500 shadow-2xs rounded-xl bg-card">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-[11px] sm:text-xs font-medium text-muted-foreground">ยังไม่มีช่าง</p>
-                <p className="text-xl sm:text-2xl font-bold mt-0.5 text-amber-600">{stats.unassigned}</p>
+                <p className="text-xs font-medium text-muted-foreground">ยังไม่มีช่าง</p>
+                <p className="mt-0.5 text-2xl font-bold leading-none tabular-nums text-amber-600">{stats.unassigned}</p>
               </div>
               <UserCheck className="h-5 w-5 sm:h-6 sm:w-6 text-amber-500/40 shrink-0" />
             </div>
           </Card>
 
-          <Card className="col-span-1 p-3 sm:p-3.5 border-l-4 border-l-red-500 shadow-2xs rounded-xl bg-card">
+          <Card className="col-span-1 flex min-h-[105px] flex-col justify-center px-3 py-2 border-l-4 border-l-red-500 shadow-2xs rounded-xl bg-card">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-[11px] sm:text-xs font-medium text-muted-foreground">วิกฤติ/เร่งด่วน</p>
-                <p className="text-xl sm:text-2xl font-bold mt-0.5 text-red-600">{stats.critical}</p>
+                <p className="text-xs font-medium text-muted-foreground">วิกฤติ/เร่งด่วน</p>
+                <p className="mt-0.5 text-2xl font-bold leading-none tabular-nums text-red-600">{stats.critical}</p>
               </div>
               <AlertTriangle className="h-5 w-5 sm:h-6 sm:w-6 text-red-500/40 shrink-0" />
             </div>
           </Card>
 
-          <Card className="col-span-1 p-3 sm:p-3.5 border-l-4 border-l-emerald-500 shadow-2xs rounded-xl bg-card">
+          <Card className="col-span-1 flex min-h-[105px] flex-col justify-center px-3 py-2 border-l-4 border-l-emerald-500 shadow-2xs rounded-xl bg-card">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-[11px] sm:text-xs font-medium text-muted-foreground">เสร็จสมบูรณ์</p>
-                <p className="text-xl sm:text-2xl font-bold mt-0.5 text-emerald-600">{stats.completed}</p>
+                <p className="text-xs font-medium text-muted-foreground">เสร็จสมบูรณ์</p>
+                <p className="mt-0.5 text-2xl font-bold leading-none tabular-nums text-emerald-600">{stats.completed}</p>
               </div>
               <CheckCircle2 className="h-5 w-5 sm:h-6 sm:w-6 text-emerald-500/40 shrink-0" />
             </div>
@@ -345,7 +335,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                 placeholder="ค้นหารหัสใบงาน, เครื่องจักร, สถานที่, อาการ หรือชื่อช่าง..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-9 h-10 sm:h-9 text-xs"
+                className="pl-9 h-10 sm:h-[38px] text-xs"
               />
               {searchTerm && (
                 <button
@@ -390,7 +380,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
               <div className="grid grid-cols-1 sm:grid-cols-3 md:flex md:flex-wrap items-center gap-2 pt-2.5 md:pt-0">
                   {/* 1. Status Filter */}
                   <Select value={statusFilter} onValueChange={setStatusFilter}>
-                    <SelectTrigger className="h-10 sm:h-9 w-full md:w-[160px] text-xs font-medium bg-background border-border/80 hover:border-primary/50 focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all duration-200 shadow-2xs cursor-pointer">
+                    <SelectTrigger className="h-10 sm:h-[38px] w-full md:w-[160px] text-xs font-medium bg-background border-border/80 hover:border-primary/50 focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all duration-200 shadow-2xs cursor-pointer">
                       <SelectValue placeholder="สถานะ: ทั้งหมด" />
                     </SelectTrigger>
                     <SelectContent className="max-h-64 rounded-xl shadow-lg border border-border/80 bg-popover/98 backdrop-blur-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[state=closed]:slide-out-to-top-2 duration-200">
@@ -407,7 +397,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
 
                   {/* 2. Priority Filter */}
                   <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-                    <SelectTrigger className="h-10 sm:h-9 w-full md:w-[150px] text-xs font-medium bg-background border-border/80 hover:border-primary/50 focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all duration-200 shadow-2xs cursor-pointer">
+                    <SelectTrigger className="h-10 sm:h-[38px] w-full md:w-[150px] text-xs font-medium bg-background border-border/80 hover:border-primary/50 focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all duration-200 shadow-2xs cursor-pointer">
                       <SelectValue placeholder="ความสำคัญ: ทั้งหมด" />
                     </SelectTrigger>
                     <SelectContent className="max-h-64 rounded-xl shadow-lg border border-border/80 bg-popover/98 backdrop-blur-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[state=closed]:slide-out-to-top-2 duration-200">
@@ -431,7 +421,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
 
                   {/* 3. Category Filter */}
                   <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                    <SelectTrigger className="h-10 sm:h-9 w-full md:w-[175px] text-xs font-medium bg-background border-border/80 hover:border-primary/50 focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all duration-200 shadow-2xs cursor-pointer">
+                    <SelectTrigger className="h-10 sm:h-[38px] w-full md:w-[175px] text-xs font-medium bg-background border-border/80 hover:border-primary/50 focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all duration-200 shadow-2xs cursor-pointer">
                       <SelectValue placeholder="แผนก: ทั้งหมด" />
                     </SelectTrigger>
                     <SelectContent className="max-h-64 rounded-xl shadow-lg border border-border/80 bg-popover/98 backdrop-blur-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[state=closed]:slide-out-to-top-2 duration-200">
@@ -463,7 +453,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                         setPriorityFilter("all");
                         setCategoryFilter("all");
                       }}
-                      className="h-10 sm:h-9 text-xs text-muted-foreground hover:text-foreground w-full md:w-auto transition-colors cursor-pointer"
+                      className="h-10 sm:h-[38px] text-xs text-muted-foreground hover:text-foreground w-full md:w-auto transition-colors cursor-pointer"
                     >
                       ล้างตัวกรอง
                     </Button>
@@ -578,17 +568,27 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
           {viewMode === "table" ? (
             <Card className="shadow-2xs overflow-hidden border border-border">
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
+                <table className="w-full min-w-[64rem] table-fixed text-[12px] leading-4">
+                  <colgroup>
+                    <col className="w-[13%]" />
+                    <col className="w-[15%]" />
+                    <col className="w-[21%]" />
+                    <col className="w-[8%]" />
+                    <col className="w-[9%]" />
+                    <col className="w-[10%]" />
+                    <col className="w-[9%]" />
+                    <col className="w-[15%]" />
+                  </colgroup>
                   <thead>
-                    <tr className="bg-muted/50 border-b border-border text-muted-foreground font-semibold text-left">
-                      <th className="py-3 px-3 lg:px-4">รหัสงาน</th>
-                      <th className="py-3 px-3 lg:px-4">เครื่องจักร & สถานที่</th>
-                      <th className="py-3 px-3 lg:px-4">อาการเสีย</th>
-                      <th className="py-3 px-3 lg:px-4">ระดับความสำคัญ</th>
-                      <th className="py-3 px-3 lg:px-4">สถานะงาน</th>
-                      <th className="py-3 px-3 lg:px-4">ช่างผู้รับผิดชอบ</th>
-                      <th className="py-3 px-3 lg:px-4">ผู้แจ้งซ่อม</th>
-                      <th className="py-3 px-3 lg:px-4 text-right">การจัดการ</th>
+                    <tr className="border-b bg-muted/75 text-left font-semibold text-foreground">
+                      <th scope="col" className="px-2.5 py-2.5 xl:px-3">รหัสงาน</th>
+                      <th scope="col" className="px-2.5 py-2.5 xl:px-3">เครื่องจักร & สถานที่</th>
+                      <th scope="col" className="px-2.5 py-2.5 xl:px-3">อาการเสีย</th>
+                      <th scope="col" className="px-2.5 py-2.5 xl:px-3">ระดับความสำคัญ</th>
+                      <th scope="col" className="px-2.5 py-2.5 xl:px-3">สถานะงาน</th>
+                      <th scope="col" className="px-2.5 py-2.5 xl:px-3">ช่างผู้รับผิดชอบ</th>
+                      <th scope="col" className="px-2.5 py-2.5 xl:px-3">ผู้แจ้งซ่อม</th>
+                      <th scope="col" className="px-2.5 py-2.5 xl:px-3 text-right">การจัดการ</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
@@ -606,31 +606,31 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                         const priorityStyle = PRIORITY_BADGE[req.priority] || PRIORITY_BADGE.medium;
 
                         return (
-                          <tr key={req.request_id} className="hover:bg-muted/30 transition-colors">
+                          <tr key={req.request_id} className="h-[75px] even:bg-muted/20 hover:bg-muted/60 transition-colors">
                             {/* Request ID */}
-                            <td className="py-3 px-3 lg:px-4 font-mono font-bold text-foreground">
+                            <td className="whitespace-nowrap px-2.5 py-1.5 xl:px-3 font-mono font-bold text-foreground">
                               {req.request_id}
                             </td>
 
                             {/* Machine & Location */}
-                            <td className="py-3 px-3 lg:px-4">
-                              <div className="font-semibold text-foreground">{req.asset_name}</div>
+                            <td className="px-2.5 py-1.5 xl:px-3">
+                              <div className="truncate font-semibold text-foreground" title={req.asset_name}>{req.asset_name}</div>
                               <div className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
                                 <MapPin className="h-2.5 w-2.5 text-amber-600 shrink-0" />
-                                <span className="truncate max-w-[140px] lg:max-w-none">{req.asset_location}</span>
+                                <span className="truncate" title={req.asset_location}>{req.asset_location}</span>
                               </div>
                             </td>
 
                             {/* Issue */}
-                            <td className="py-3 px-3 lg:px-4 max-w-[180px] lg:max-w-[240px]">
-                              <p className="line-clamp-2 text-foreground font-medium">{req.issue_summary}</p>
-                              <span className="text-[10px] text-muted-foreground">
+                            <td className="px-2.5 py-1.5 xl:px-3">
+                              <p className="line-clamp-2 break-words text-foreground font-medium" title={req.issue_summary}>{req.issue_summary}</p>
+                              <span className="block truncate text-[11px] text-muted-foreground">
                                 {CATEGORY_LABEL[req.category as keyof typeof CATEGORY_LABEL] || req.category}
                               </span>
                             </td>
 
                             {/* Priority */}
-                            <td className="py-3 px-3 lg:px-4">
+                            <td className="px-2.5 py-1.5 xl:px-3">
                               <span
                                 className={cn(
                                   "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap",
@@ -643,7 +643,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                             </td>
 
                             {/* Status */}
-                            <td className="py-3 px-3 lg:px-4 whitespace-nowrap">
+                            <td className="px-2.5 py-1.5 xl:px-3 whitespace-nowrap">
                               <span
                                 className={cn(
                                   "inline-block px-2.5 py-0.5 rounded-full text-[11px] font-medium border",
@@ -657,15 +657,15 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                             </td>
 
                             {/* Technician */}
-                            <td className="py-3 px-3 lg:px-4">
+                            <td className="px-2.5 py-1.5 xl:px-3">
                               {techInfo ? (
                                 <div className="flex items-center gap-1.5">
                                   <div className="h-6 w-6 rounded-full bg-blue-100 text-blue-700 font-bold text-[10px] grid place-items-center shrink-0">
                                     {techInfo.name.charAt(0)}
                                   </div>
-                                  <div className="truncate max-w-[120px]">
-                                    <span className="font-semibold text-foreground text-xs">{techInfo.name}</span>
-                                    <p className="text-[10px] text-muted-foreground truncate">{techInfo.department}</p>
+                                  <div className="min-w-0">
+                                    <span className="block truncate font-semibold text-foreground" title={techInfo.name}>{techInfo.name}</span>
+                                    <p className="truncate text-[11px] text-muted-foreground" title={techInfo.department}>{techInfo.department}</p>
                                   </div>
                                 </div>
                               ) : (
@@ -676,19 +676,19 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                             </td>
 
                             {/* Reporter */}
-                            <td className="py-3 px-3 lg:px-4 text-muted-foreground text-[11px] whitespace-nowrap">
-                              <div>{req.reported_by}</div>
-                              <div className="text-[10px] opacity-75">{timeAgo(req.reported_time)}</div>
+                            <td className="px-2.5 py-1.5 xl:px-3">
+                              <div className="truncate" title={req.reported_by}>{req.reported_by}</div>
+                              <div className="truncate text-[11px] text-muted-foreground">{timeAgo(req.reported_time)}</div>
                             </td>
 
                             {/* Action Buttons: PENCIL ICON */}
-                            <td className="py-3 px-3 lg:px-4 text-right">
-                              <div className="flex items-center justify-end gap-1.5">
+                            <td className="px-2.5 py-1.5 xl:px-3 text-right">
+                              <div className="flex items-center justify-end gap-1">
                                 {/* ── THE PENCIL ICON BUTTON (EDIT) ── */}
                                 <Button
                                   variant="outline"
                                   size="sm"
-                                  className="h-8 px-2.5 text-xs font-semibold text-primary hover:text-primary-foreground hover:bg-primary border-primary/30 shadow-2xs transition-all gap-1.5"
+                                  className="h-8 px-2 text-xs font-semibold text-primary hover:text-primary-foreground hover:bg-primary border-primary/30 shadow-2xs transition-all gap-1.5"
                                   onClick={() => setEditingRequest(req)}
                                   title="แก้ไขงาน: รวมฟังก์ชันมอบหมายช่างและปรับสถานะ"
                                 >
@@ -700,8 +700,9 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+                                  className="h-8 w-7 shrink-0 p-0 text-muted-foreground hover:text-foreground"
                                   onClick={() => setDetailModalReq(req)}
+                                  aria-label="ดูรายละเอียดใบงาน"
                                   title="ดูรายละเอียดใบงาน"
                                 >
                                   <Eye className="h-4 w-4" />
@@ -711,8 +712,9 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  className="h-8 w-8 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
+                                  className="h-8 w-7 shrink-0 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
                                   onClick={() => setCancelModalReq(req)}
+                                  aria-label="ยกเลิกใบงานนี้"
                                   title="ยกเลิกใบงานนี้"
                                 >
                                   <XCircle className="h-4 w-4" />

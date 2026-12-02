@@ -1,12 +1,12 @@
+import { AppNavbar } from "@/components/AppNavbar";
 import { useState, useMemo } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
-  TrendingUp, LogOut, BarChart3, Package, Users, Menu, X,
+  TrendingUp, BarChart3, Package, Users, X,
   ChevronRight, DollarSign,
   Clock, CheckCircle2, AlertTriangle, ShoppingCart,
   Layers, Building2
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
   MOCK_PURCHASE_ORDERS,
@@ -71,29 +71,19 @@ export default function ExecutiveLayout({
   return (
     <div className="h-screen flex flex-col bg-background text-slate-800 overflow-hidden">
       {/* ─── Topbar ────────────────────────────────────────────────────────── */}
-      <header className="shrink-0 z-30 bg-gradient-primary text-primary-foreground shadow-md">
-        <div className="px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            {/* Mobile menu toggle */}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="lg:hidden text-primary-foreground hover:bg-white/10"
-              onClick={() => setSidebarOpen((o) => !o)}
-            >
-              {sidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </Button>
-
-            <div className="h-9 w-9 rounded-md bg-secondary grid place-items-center shrink-0">
-              <TrendingUp className="h-5 w-5 text-secondary-foreground" />
-            </div>
-
-            <div>
-              <div className="text-xs uppercase tracking-wider text-primary-foreground/70">FixFlow CMMS</div>
-              <h1 className="font-bold text-base sm:text-lg">Executive Portal — ศูนย์ผู้บริหาร</h1>
-            </div>
-          </div>
-
+      <AppNavbar
+        role="executive"
+        profileSummary={[
+          { label: "OEE / Uptime", value: "94.8%", dot: "bg-emerald-500" },
+          { label: "PO รออนุมัติ", value: `${pendingPO} ใบ`, dot: pendingPO > 0 ? "bg-amber-500" : "bg-slate-400" },
+          { label: "สิทธิ์รออนุมัติ", value: `${pendingUserApproval} คน`, dot: pendingUserApproval > 0 ? "bg-blue-500" : "bg-slate-400" },
+          { label: "งบอะไหล่เดือนนี้", value: "฿21,000", dot: "bg-violet-500" },
+        ]}
+        subtitle="Executive Portal"
+        title="ศูนย์ผู้บริหาร"
+        menu={{ open: sidebarOpen, toggle: () => setSidebarOpen((open) => !open) }}
+        actionsClassName="hidden sm:flex"
+        actions={
           <div className="flex items-center gap-2">
             {pendingPO > 0 && (
               <span
@@ -112,8 +102,8 @@ export default function ExecutiveLayout({
               </span>
             )}
           </div>
-        </div>
-      </header>
+        }
+      />
 
       {/* ─── Body: Sidebar + Main Content ──────────────────────────────────── */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
@@ -134,17 +124,7 @@ export default function ExecutiveLayout({
             sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
           )}
         >
-          {/* User Card */}
-          <div className="p-4 border-b border-sidebar-border shrink-0 flex items-center justify-between">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="h-10 w-10 rounded-full bg-amber-500/20 border border-amber-400/40 grid place-items-center text-amber-300 font-bold text-sm shrink-0">
-                EX
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-sidebar-foreground truncate">วิเชียร ธนบดีทรัพย์</p>
-                <p className="text-xs text-sidebar-foreground/60 truncate">EXEC001 · ผู้บริหารระดับสูง</p>
-              </div>
-            </div>
+          <div className="flex shrink-0 justify-end border-b border-sidebar-border p-2 lg:hidden">
             <button
               onClick={() => setSidebarOpen(false)}
               className="lg:hidden text-sidebar-foreground/60 hover:text-sidebar-foreground p-1 shrink-0"
@@ -171,7 +151,7 @@ export default function ExecutiveLayout({
                   className={cn(
                     "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-all duration-150",
                     isActive
-                      ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm font-bold"
+                      ? "bg-sidebar-primary text-sidebar-primary-foreground ring-1 ring-inset ring-brand/50 shadow-sm font-bold"
                       : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                   )}
                 >
@@ -202,36 +182,6 @@ export default function ExecutiveLayout({
               );
             })}
           </nav>
-
-          {/* Quick Metrics Widget in Sidebar */}
-          <div className="p-3 border-t border-sidebar-border space-y-2 shrink-0">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-sidebar-foreground/40 px-1">สรุปสถานะฝ่ายบริหาร</p>
-            {[
-              { label: "OEE / Uptime", value: "94.8%", dot: "bg-emerald-500" },
-              { label: "PO รออนุมัติ", value: `${pendingPO} ใบ`, dot: pendingPO > 0 ? "bg-amber-500" : "bg-slate-400" },
-              { label: "สิทธิ์รออนุมัติ", value: `${pendingUserApproval} คน`, dot: pendingUserApproval > 0 ? "bg-blue-500" : "bg-slate-400" },
-              { label: "งบอะไหล่เดือนนี้", value: "฿21,000", dot: "bg-violet-500" },
-            ].map((s) => (
-              <div key={s.label} className="flex items-center justify-between px-1 text-xs text-sidebar-foreground/70">
-                <div className="flex items-center gap-2">
-                  <span className={cn("h-2 w-2 rounded-full", s.dot)} />
-                  <span>{s.label}</span>
-                </div>
-                <span className="font-semibold tabular-nums text-sidebar-foreground">{s.value}</span>
-              </div>
-            ))}
-          </div>
-
-          {/* Logout */}
-          <div className="p-3 border-t border-sidebar-border shrink-0">
-            <button
-              onClick={() => navigate("/")}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors text-sm"
-            >
-              <LogOut className="h-4 w-4" />
-              ออกจากระบบ
-            </button>
-          </div>
         </aside>
 
         {/* ── Main Content Area ── */}

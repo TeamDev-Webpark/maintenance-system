@@ -1,0 +1,87 @@
+<div id="maintenance-trial-preview">
+  <header><h2>สิทธิ์ทดลองใช้ระบบแจ้งซ่อม</h2><p>7 วันจันทร์–ศุกร์ต่อองค์กร · เริ่มนับจากวันถัดไป</p></header>
+  <div class="screens">
+    <section>
+      <small>Super Admin</small>
+      <h3>ออกคีย์ทดลอง</h3>
+      <label for="trial-org">องค์กร</label>
+      <div class="field" id="trial-org">บริษัท สาธิต เมนเทนแนนซ์</div>
+      <button type="button" id="trial-issue">สร้างคีย์ทดลอง</button>
+      <div class="status" id="trial-issued" aria-live="polite">สถานะ · ยังไม่ได้ออกคีย์</div>
+    </section>
+    <span class="arrow" aria-hidden="true"></span>
+    <section>
+      <small>ลูกค้า · หลังเข้าสู่ระบบ</small>
+      <h3>เปิดใช้งานด้วยคีย์</h3>
+      <form id="trial-redeem">
+        <label for="trial-key">คีย์จากผู้ดูแลระบบ</label>
+        <input id="trial-key" required placeholder="กรอกคีย์ทดลอง" autocomplete="off" spellcheck="false">
+        <button type="submit">เปิดสิทธิ์ทดลอง</button>
+      </form>
+      <div class="status" id="trial-message" role="status">สถานะ · รอเปิดใช้งาน</div>
+    </section>
+    <span class="arrow" aria-hidden="true"></span>
+    <section>
+      <small>ลูกค้า · หน้าระบบแจ้งซ่อม</small>
+      <h3>สิทธิ์ขององค์กร</h3>
+      <div class="summary" id="trial-summary" aria-live="polite">
+        <strong>รอเปิดใช้งาน</strong>
+        <p>วันหมดอายุจะใช้ร่วมกันทั้งองค์กร</p>
+      </div>
+    </section>
+  </div>
+</div>
+<style>
+  #maintenance-trial-preview { color-scheme:light dark; --ink:light-dark(#142638,#edf5fb); --quiet:light-dark(#43576b,#acbfce); --line:light-dark(#d6e0e9,#3b5064); --panel:light-dark(#fff,#172634); --soft:light-dark(#edf5fc,#21384d); --action:light-dark(#174d7b,#a8d5ff); --action-text:light-dark(#fff,#142638); color:var(--ink); font: 14px/1.55 system-ui,sans-serif; }
+  #maintenance-trial-preview header { margin-bottom:16px; }
+  #maintenance-trial-preview h2 { font-size:22px; margin:0; }
+  #maintenance-trial-preview h3 { font-size:17px; margin:4px 0 14px; }
+  #maintenance-trial-preview p { margin:4px 0 0; }
+  #maintenance-trial-preview small, #maintenance-trial-preview header p { color:var(--quiet); }
+  #maintenance-trial-preview .screens { display:grid; grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr) 18px minmax(0,1fr); align-items:stretch; gap:8px; }
+  #maintenance-trial-preview section { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; min-width:0; }
+  #maintenance-trial-preview label { display:block; margin-bottom:4px; }
+  #maintenance-trial-preview input, #maintenance-trial-preview .field { box-sizing:border-box; width:100%; padding:8px; border:1px solid var(--line); border-radius:7px; color:var(--ink); background:var(--panel); font:inherit; }
+  #maintenance-trial-preview button { min-height:40px; width:100%; margin-top:10px; padding:6px 9px; border:0; border-radius:7px; background:var(--action); color:var(--action-text); font:inherit; }
+  #maintenance-trial-preview .status { margin-top:12px; color:var(--quiet); overflow-wrap:anywhere; }
+  #maintenance-trial-preview .summary { padding:12px; background:var(--soft); border-radius:9px; }
+  #maintenance-trial-preview .arrow { width:15px; height:1px; background:var(--quiet); position:relative; align-self:center; justify-self:center; }
+  #maintenance-trial-preview .arrow::after { content:""; position:absolute; right:0; top:-3px; width:6px; height:6px; border-top:1px solid var(--quiet); border-right:1px solid var(--quiet); transform:rotate(45deg); }
+  @media(max-width:680px) {
+    #maintenance-trial-preview .screens { grid-template-columns:minmax(0,1fr); }
+    #maintenance-trial-preview .arrow { transform:rotate(90deg); margin:8px 0; }
+  }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('maintenance-trial-preview');
+  const issue = root.querySelector('#trial-issue');
+  const issued = root.querySelector('#trial-issued');
+  const form = root.querySelector('#trial-redeem');
+  const input = root.querySelector('#trial-key');
+  const message = root.querySelector('#trial-message');
+  const summary = root.querySelector('#trial-summary');
+  const demoKey = 'DEMO-7D-N4Q8';
+  let issuedKey = false;
+  issue.addEventListener('click', () => {
+    issuedKey = true;
+    issue.disabled = true;
+    issued.textContent = 'คีย์ตัวอย่าง · ' + demoKey;
+    input.placeholder = demoKey;
+  });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!issuedKey || input.value.trim().toUpperCase() !== demoKey) {
+      message.textContent = 'คีย์ไม่ถูกต้อง ตรวจสอบคีย์จาก Super Admin แล้วลองอีกครั้ง';
+      input.setAttribute('aria-invalid', 'true');
+      return;
+    }
+    input.removeAttribute('aria-invalid');
+    form.hidden = true;
+    issued.textContent = 'สถานะ · ใช้คีย์แล้ว';
+    message.textContent = 'เปิดสิทธิ์ทดลองสำเร็จ';
+    summary.querySelector('strong').textContent = 'กำลังทดลองใช้';
+    summary.querySelector('p').textContent = 'ตัวอย่างวันหมดอายุ 11 ธ.ค. 2569 เวลา 10:00 น. (เวลาไทย) เมื่อเปิดใช้ 2 ธ.ค. เวลา 10:00 น.';
+  });
+})();
+</script>

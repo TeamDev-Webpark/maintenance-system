@@ -1,3 +1,4 @@
+import { AppNavbar } from "@/components/AppNavbar";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -80,8 +81,12 @@ const NotificationCenter = () => {
 
   return (
     <div className="min-h-screen bg-background pb-10">
-      <header className="sticky top-0 z-20 bg-gradient-primary text-primary-foreground shadow-md">
-        <div className="container py-3 flex items-center gap-3">
+      <AppNavbar
+        role="requester"
+        title="Notification Center"
+        subtitle="Notifications"
+        className="sticky top-0 z-20"
+        leading={
           <Button
             variant="ghost"
             size="icon"
@@ -91,12 +96,8 @@ const NotificationCenter = () => {
           >
             <ArrowLeft className="h-5 w-5" />
           </Button>
-          <div className="min-w-0 flex-1">
-            <div className="text-xs uppercase tracking-wider text-primary-foreground/70">Requester · Notifications</div>
-            <h1 className="font-bold truncate">Notification Center</h1>
-          </div>
-        </div>
-      </header>
+        }
+      />
 
       <main className="container pt-6 space-y-4">
         <Card className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-3 sm:justify-between">

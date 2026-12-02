@@ -2,25 +2,25 @@ import { Status, STATUS_LABEL } from "@/lib/mockData";
 import { cn } from "@/lib/utils";
 
 const STYLES: Record<Status, string> = {
-  open: "bg-sky-500/10 text-sky-700 border-sky-500/30",
-  assess: "bg-amber-500/10 text-amber-700 border-amber-500/30",
-  waiting: "bg-rose-500/10 text-rose-700 border-rose-500/30",
-  doing: "bg-cyan-500/10 text-cyan-700 border-cyan-500/30",
-  done: "bg-orange-500/10 text-orange-700 border-orange-500/30",
-  qc1: "bg-violet-500/10 text-violet-700 border-violet-500/30",
-  qc2: "bg-fuchsia-500/10 text-fuchsia-700 border-fuchsia-500/30",
-  complete: "bg-emerald-500/10 text-emerald-700 border-emerald-500/30",
+  open: "bg-slate-100 text-slate-800 border-slate-200",
+  assess: "bg-indigo-100 text-indigo-800 border-indigo-200",
+  waiting: "bg-amber-100 text-amber-800 border-amber-200",
+  doing: "bg-blue-100 text-blue-800 border-blue-200",
+  done: "bg-teal-100 text-teal-800 border-teal-200",
+  qc1: "bg-violet-100 text-violet-800 border-violet-200",
+  qc2: "bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200",
+  complete: "bg-green-100 text-green-800 border-green-200",
 };
 
 const DOT_STYLES: Record<Status, string> = {
-  open: "bg-sky-500",
-  assess: "bg-amber-500",
-  waiting: "bg-rose-500",
-  doing: "bg-cyan-500",
-  done: "bg-orange-500",
+  open: "bg-slate-500",
+  assess: "bg-indigo-600",
+  waiting: "bg-amber-600",
+  doing: "bg-primary",
+  done: "bg-teal-600",
   qc1: "bg-violet-500",
   qc2: "bg-fuchsia-500",
-  complete: "bg-emerald-500",
+  complete: "bg-success",
 };
 
 export function StatusBadge({ status, className }: { status: Status; className?: string }) {
