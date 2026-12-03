@@ -1,402 +1,592 @@
 import { useMemo, useState } from "react";
 import {
-  ChevronLeft, ChevronRight, Copy, Hourglass, KeyRound, Plus, RotateCcw, Search, TimerOff, Trash2, XCircle,
+  Ban, ChevronLeft, ChevronRight, Copy, Eye, Hourglass, KeyRound, Mail, MoreHorizontal, PauseCircle, Play,
+  Plus, RotateCcw, Search, Square, TimerOff, Timer, Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
-import { DEMO_ORGS, orgName, type OrgId } from "@/lib/demoAccounts";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { KpiCard, KpiIcon } from "@/components/KpiCard";
+import { cn } from "@/lib/utils";
+import { ROLE_LABEL } from "@/lib/demoAccounts";
+import {
+  ISSUE_ERROR_TEXT,
   TRIAL_WEEKDAYS,
   formatThaiDateTime,
   isKeyDeletable,
-  trialRemaining,
-  trialStatus,
+  keyRemaining,
+  keyStatus,
   trialStore,
   useNow,
   useTrialState,
+  type TrialKey,
   type TrialKeyStatus,
+  type TrialLogEntry,
 } from "@/lib/trialStore";
 
-const KEY_BADGE: Record<TrialKeyStatus, { label: string; cls: string }> = {
-  pending: { label: "รอใช้งาน", cls: "bg-blue-100 text-blue-700 border-blue-200" },
-  used: { label: "ใช้แล้ว", cls: "bg-emerald-100 text-emerald-700 border-emerald-200" },
-  revoked: { label: "ยกเลิกแล้ว", cls: "bg-gray-100 text-gray-600 border-gray-200" },
+// สีป้ายเดียวกับ PRIORITY_BADGE ในหน้าจัดการงานซ่อม
+const STATUS_PILL: Record<TrialKeyStatus, { label: string; bg: string; dot: string }> = {
+  pending: { label: "รอเข้าใช้", bg: "bg-blue-50 text-blue-700 border-blue-200", dot: "bg-blue-500" },
+  active: { label: "กำลังทดลอง", bg: "bg-emerald-50 text-emerald-700 border-emerald-200", dot: "bg-emerald-500" },
+  paused: { label: "หยุดชั่วคราว", bg: "bg-amber-50 text-amber-800 border-amber-200", dot: "bg-amber-500" },
+  expired: { label: "หมดอายุ", bg: "bg-red-100 text-red-800 border-red-200", dot: "bg-red-500" },
+  revoked: { label: "ยกเลิกแล้ว", bg: "bg-gray-50 text-gray-700 border-gray-200", dot: "bg-gray-400" },
 };
 
-const ORG_BADGE = {
-  inactive: { label: "ยังไม่เปิดสิทธิ์", cls: "bg-gray-100 text-gray-600 border-gray-200" },
-  active: { label: "กำลังทดลองใช้", cls: "bg-emerald-100 text-emerald-700 border-emerald-200" },
-  expired: { label: "หมดอายุแล้ว", cls: "bg-red-100 text-red-700 border-red-200" },
-};
+function StatusPill({ status }: { status: TrialKeyStatus }) {
+  const s = STATUS_PILL[status];
+  return (
+    <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap", s.bg)}>
+      <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", s.dot)} />
+      {s.label}
+    </span>
+  );
+}
 
-async function copyKey(code: string) {
+const FILTER_TRIGGER =
+  "h-10 sm:h-[38px] w-full text-xs font-medium bg-background border-border/80 hover:border-primary/50 focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all duration-200 shadow-2xs cursor-pointer";
+const OUTLINE_PRIMARY = "h-8 px-2.5 text-xs font-semibold border-primary/30 text-primary hover:bg-primary/5 hover:text-primary";
+
+const PAGE_SIZE = 10;
+const EXTEND_DAYS = [3, 7];
+
+async function copyText(text: string, done: string) {
   try {
-    await navigator.clipboard.writeText(code);
-    toast.success(`คัดลอกคีย์ ${code} แล้ว`);
+    await navigator.clipboard.writeText(text);
+    toast.success(done);
   } catch {
     toast.error("คัดลอกไม่สำเร็จ กรุณาเลือกข้อความแล้วคัดลอกเอง");
   }
 }
 
+const copyKey = (code: string) => copyText(code, `คัดลอกรหัส ${code} แล้ว`);
+
+const inviteText = (k: TrialKey) =>
+  [
+    "คุณได้รับสิทธิ์ทดลองใช้ FixFlow CMMS",
+    `อีเมล: ${k.email}`,
+    `รหัสทดลองใช้: ${k.code}`,
+    `เข้าใช้ที่: ${window.location.origin}/ (เลือกแท็บ "ทดลองใช้งาน")`,
+    `ใช้ได้ ${k.durationDays} วันทำการ นับจากเข้าครั้งแรก`,
+  ].join("\n");
+
+const LOG_TEXT: Record<TrialLogEntry["kind"], (e: TrialLogEntry) => string> = {
+  "first-login": () => "เข้าครั้งแรก เริ่มนับเวลา",
+  login: () => "เข้าสู่ระบบ",
+  role: (e) => `เข้าเป็น ${e.role ? ROLE_LABEL[e.role] : "-"}`,
+  paused: () => "ถูกหยุดชั่วคราว",
+  resumed: () => "เปิดใช้ต่อ",
+  extended: (e) => `ขยายเวลา ${e.days} วันทำการ`,
+  ended: () => "สิ้นสุดการทดลองทันที",
+};
+
+type Confirm = { title: string; description: string; action: string; run: () => void } | null;
+
+// ── หน้าจัดการรหัสทดลองใช้ ──────────────────────────────────────────────────
 export function TrialKeysSection() {
   const state = useTrialState();
-  const now = useNow(30_000);
-  const [orgId, setOrgId] = useState<OrgId>("org-a");
-  const selectedActive = trialStatus(state.orgs[orgId], now) === "active";
-
-  const handleGenerate = () => {
-    const result = trialStore.generateKey(orgId);
-    if ("error" in result) {
-      toast.error(`${orgName(orgId)} ยังทดลองใช้อยู่ ออกคีย์ใหม่ได้เมื่อหมดอายุหรือรีเซ็ตเดโม`);
-      return;
-    }
-    toast.success(`สร้างคีย์ให้ ${orgName(orgId)} แล้ว`);
-    void copyKey(result.code);
-  };
-
-  const handleRevoke = (code: string) => {
-    if (trialStore.revokeKey(code)) toast.error(`ยกเลิกคีย์ ${code} แล้ว`);
-  };
-
-  return (
-    <div className="space-y-6">
-      {/* ── Top Header ── */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold flex items-center gap-2">
-            <KeyRound className="h-6 w-6 text-primary" />
-            สิทธิ์ทดลองใช้ (Trial Keys)
-          </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            ออกคีย์ให้องค์กรตัวอย่าง ผู้ดูแลองค์กรกรอกคีย์หลังเข้าสู่ระบบ ใช้ได้ {TRIAL_WEEKDAYS} วันทำการ (จันทร์–ศุกร์)
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Select value={orgId} onValueChange={(v) => setOrgId(v as OrgId)}>
-            <SelectTrigger aria-label="เลือกองค์กร" className="w-40 h-10 text-sm shadow-sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {DEMO_ORGS.map((o) => (
-                <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            onClick={handleGenerate}
-            disabled={selectedActive}
-            title={selectedActive ? "องค์กรนี้ยังทดลองใช้อยู่" : undefined}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs h-10"
-          >
-            <Plus className="h-3.5 w-3.5 mr-1.5" /> สร้างคีย์
-          </Button>
-        </div>
-      </div>
-
-      {/* Org status */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {DEMO_ORGS.map((o) => {
-          const trial = state.orgs[o.id];
-          const status = trialStatus(trial, now);
-          const badge = ORG_BADGE[status];
-          const remaining = trial ? trialRemaining(now, trial.expiresAt) : undefined;
-          return (
-            <Card key={o.id} className="p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-semibold text-sm">{o.name}</h2>
-                <span className={cn("inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold border", badge.cls)}>
-                  {badge.label}
-                </span>
-              </div>
-              {trial ? (
-                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-                  <dt className="text-muted-foreground">เปิดใช้</dt>
-                  <dd className="tabular-nums">{formatThaiDateTime(trial.activatedAt)}</dd>
-                  <dt className="text-muted-foreground">หมดอายุ</dt>
-                  <dd className="tabular-nums font-semibold">{formatThaiDateTime(trial.expiresAt)}</dd>
-                  <dt className="text-muted-foreground">เวลาที่เหลือ</dt>
-                  <dd className={cn("tabular-nums font-semibold", remaining?.warn ? "text-amber-700" : "text-emerald-700")}>
-                    {remaining?.label}
-                  </dd>
-                  <dt className="text-muted-foreground">คีย์</dt>
-                  <dd className="font-mono">{trial.keyCode}</dd>
-                </dl>
-              ) : (
-                <p className="text-xs text-muted-foreground">ผู้ดูแลองค์กรยังไม่ได้กรอกคีย์</p>
-              )}
-              {trial && (
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="text-xs"
-                    onClick={() => {
-                      trialStore.setExpiresIn(o.id, 60 * 60 * 1000);
-                      toast.success(`${o.name}: ตั้งให้เหลือ 1 ชม.`);
-                    }}
-                  >
-                    <Hourglass className="h-3.5 w-3.5 mr-1.5" /> เหลือ 1 ชม.
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="text-xs"
-                    disabled={status === "expired"}
-                    onClick={() => {
-                      trialStore.expireNow(o.id);
-                      toast.success(`${o.name}: ตั้งให้หมดอายุทันทีแล้ว`);
-                    }}
-                  >
-                    <TimerOff className="h-3.5 w-3.5 mr-1.5" /> ทำให้หมดอายุทันที
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="text-xs"
-                    onClick={() => {
-                      trialStore.resetOrg(o.id);
-                      toast.success(`${o.name}: รีเซ็ตเดโมแล้ว ออกคีย์ใหม่ได้`);
-                    }}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5 mr-1.5" /> รีเซ็ตเดโม
-                  </Button>
-                </div>
-              )}
-            </Card>
-          );
-        })}
-      </div>
-
-      <TrialKeysTable onRevoke={handleRevoke} />
-    </div>
-  );
-}
-
-// ── ตารางคีย์: ค้นหา กรอง แบ่งหน้า และลบ ─────────────────────────────────────
-const PAGE_SIZE = 10;
-type OrgFilter = "all" | OrgId;
-type StatusFilter = "all" | TrialKeyStatus;
-
-function TrialKeysTable({ onRevoke }: { onRevoke: (code: string) => void }) {
-  const state = useTrialState();
-  const [orgFilter, setOrgFilter] = useState<OrgFilter>("all");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const now = useNow();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [detailCode, setDetailCode] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<Confirm>(null);
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | TrialKeyStatus>("all");
   const [currentPage, setCurrentPage] = useState(1);
-  // คีย์ที่รอยืนยันการลบ: รายการเดียว หรือหลายรายการจากปุ่มล้าง
-  const [pendingDelete, setPendingDelete] = useState<{ codes: string[]; title: string } | null>(null);
+
+  const withStatus = useMemo(() => state.keys.map((k) => ({ key: k, status: keyStatus(k, now) })), [state.keys, now]);
+
+  const counts = useMemo(() => {
+    const c: Record<TrialKeyStatus, number> = { pending: 0, active: 0, paused: 0, expired: 0, revoked: 0 };
+    withStatus.forEach(({ status }) => { c[status] += 1; });
+    return c;
+  }, [withStatus]);
+  const nearEnd = withStatus.filter(({ key, status }) => status === "active" && keyRemaining(key, now).warn).length;
 
   const filtered = useMemo(() => {
-    const q = query.trim().toUpperCase();
-    return state.keys.filter(
-      (k) =>
-        (orgFilter === "all" || k.orgId === orgFilter) &&
-        (statusFilter === "all" || k.status === statusFilter) &&
-        (!q || k.code.includes(q)),
+    const q = query.trim().toLowerCase();
+    return withStatus.filter(
+      ({ key, status }) =>
+        (statusFilter === "all" || status === statusFilter) &&
+        (!q || [key.code, key.email, key.company ?? ""].some((v) => v.toLowerCase().includes(q))),
     );
-  }, [state.keys, orgFilter, statusFilter, query]);
+  }, [withStatus, query, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const page = Math.min(currentPage, totalPages);
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const revokedCodes = state.keys.filter((k) => k.status === "revoked").map((k) => k.code);
+  const deletableCodes = withStatus.filter(({ key }) => isKeyDeletable(key, now)).map(({ key }) => key.code);
 
-  const resetPage = () => setCurrentPage(1);
+  const detail = detailCode ? state.keys.find((k) => k.code === detailCode) : undefined;
 
-  const confirmDelete = () => {
-    if (!pendingDelete) return;
-    const removed = trialStore.deleteKeys(pendingDelete.codes);
-    toast.success(removed === 1 ? `ลบคีย์ ${pendingDelete.codes[0]} แล้ว` : `ลบคีย์ ${removed} คีย์แล้ว`);
-    setPendingDelete(null);
+  // ── คำสั่ง (ที่ต้องยืนยันก่อน) ─────────────────────────────────────────
+  const actions = {
+    pause: (k: TrialKey) => trialStore.pause(k.code) && toast.success(`หยุดการทดลองของ ${k.email} ชั่วคราวแล้ว`),
+    resume: (k: TrialKey) => trialStore.resume(k.code) && toast.success(`เปิดการทดลองของ ${k.email} ต่อแล้ว`),
+    extend: (k: TrialKey, days: number) =>
+      trialStore.extend(k.code, days) && toast.success(`ขยายเวลาให้ ${k.email} อีก ${days} วันทำการแล้ว`),
+    end: (k: TrialKey) =>
+      setConfirm({
+        title: "สิ้นสุดการทดลองทันที?",
+        description: `${k.email} จะเข้าระบบไม่ได้ทันที (ต่ออายุภายหลังได้)`,
+        action: "สิ้นสุดการทดลอง",
+        run: () => trialStore.endNow(k.code) && toast.success(`สิ้นสุดการทดลองของ ${k.email} แล้ว`),
+      }),
+    revoke: (k: TrialKey) =>
+      setConfirm({
+        title: `ยกเลิกรหัส ${k.code}?`,
+        description: `${k.email} จะใช้รหัสนี้เข้าระบบไม่ได้ ย้อนกลับไม่ได้`,
+        action: "ยกเลิกรหัส",
+        run: () => trialStore.revokeKey(k.code) && toast.success(`ยกเลิกรหัส ${k.code} แล้ว`),
+      }),
+    remove: (codes: string[], title: string) =>
+      setConfirm({
+        title,
+        description: "ลบออกจากรายการถาวร ย้อนกลับไม่ได้",
+        action: "ลบรหัส",
+        run: () => {
+          const removed = trialStore.deleteKeys(codes);
+          toast.success(removed === 1 ? `ลบรหัส ${codes[0]} แล้ว` : `ลบรหัส ${removed} รายการแล้ว`);
+          if (detailCode && codes.includes(detailCode)) setDetailCode(null);
+        },
+      }),
   };
 
   return (
-    <Card className="overflow-hidden border">
-      <div className="p-4 border-b bg-muted/40 flex items-center justify-between gap-3">
-        <h2 className="font-semibold text-sm">คีย์ที่ออกแล้ว</h2>
-        <Button
-          variant="outline"
-          size="sm"
-          className="text-xs"
-          disabled={revokedCodes.length === 0}
-          onClick={() => setPendingDelete({ codes: revokedCodes, title: `ล้างคีย์ที่ยกเลิกแล้ว ${revokedCodes.length} คีย์?` })}
-        >
-          <Trash2 className="h-3.5 w-3.5 mr-1.5" /> ล้างคีย์ที่ยกเลิกแล้ว
+    <div className="space-y-4 sm:space-y-5 animate-in fade-in duration-200">
+      {/* ── ① Header ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-card p-3.5 sm:p-4 rounded-xl border border-border/80 shadow-2xs">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
+              <KeyRound className="h-5 w-5 text-primary shrink-0" />
+              <span>รหัสทดลองใช้</span>
+            </h1>
+            <Badge className="hidden sm:inline-flex bg-primary/10 text-primary border-primary/20 hover:bg-primary/10 text-[10px] px-2 py-0.5 whitespace-nowrap">
+              ผูกกับอีเมลผู้ทดลอง
+            </Badge>
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            ออกรหัสให้ผู้ทดลองตามอีเมล ดูการใช้งาน หยุด ขยายเวลา หรือยกเลิกได้
+          </p>
+        </div>
+        <Button onClick={() => setCreateOpen(true)} className="h-10 sm:h-[38px] shrink-0 self-start sm:self-auto">
+          <Plus className="h-4 w-4 mr-1" /> สร้างรหัส
         </Button>
       </div>
 
-      {/* Filter Bar */}
-      <div className="p-4 border-b flex flex-col sm:flex-row gap-2">
-        <div className="relative flex-1">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-          <Input
-            aria-label="ค้นหารหัสคีย์"
-            placeholder="ค้นหารหัสคีย์ เช่น E3NC"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              resetPage();
-            }}
-            className="h-9 pl-8 text-xs rounded-md"
-          />
-        </div>
-        <Select value={orgFilter} onValueChange={(v) => { setOrgFilter(v as OrgFilter); resetPage(); }}>
-          <SelectTrigger aria-label="กรององค์กร" className="h-9 sm:w-36 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">ทุกองค์กร</SelectItem>
-            {DEMO_ORGS.map((o) => (
-              <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v as StatusFilter); resetPage(); }}>
-          <SelectTrigger aria-label="กรองสถานะ" className="h-9 sm:w-36 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">ทุกสถานะ</SelectItem>
-            {(Object.keys(KEY_BADGE) as TrialKeyStatus[]).map((s) => (
-              <SelectItem key={s} value={s}>{KEY_BADGE[s].label}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {/* ── ② KPI ── */}
+      <section aria-label="สรุปรหัสทดลองใช้" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <KpiCard label="กำลังทดลอง" value={counts.active} accentClass="border-l-emerald-500" valueClassName="text-emerald-700"
+          sub={nearEnd ? `ใกล้หมด ${nearEnd} ราย` : "ใช้งานได้ตามปกติ"}
+          visual={<KpiIcon className="bg-emerald-50 text-emerald-700"><Play /></KpiIcon>} />
+        <KpiCard label="รอเข้าใช้ครั้งแรก" value={counts.pending} accentClass="border-l-blue-500" sub="ยังไม่เริ่มนับเวลา"
+          visual={<KpiIcon className="bg-blue-50 text-blue-700"><Mail /></KpiIcon>} />
+        <KpiCard label="หยุดชั่วคราว" value={counts.paused} accentClass="border-l-amber-500" valueClassName="text-amber-700" sub="เวลาหยุดนับไว้"
+          visual={<KpiIcon className="bg-amber-50 text-amber-700"><PauseCircle /></KpiIcon>} />
+        <KpiCard label="หมดอายุ / ยกเลิก" value={counts.expired + counts.revoked} accentClass="border-l-gray-400" sub="ลบได้"
+          visual={<KpiIcon className="bg-muted text-muted-foreground"><Square /></KpiIcon>} />
+      </section>
 
-      {state.keys.length === 0 ? (
-        <p className="p-6 text-center text-sm text-muted-foreground">ยังไม่มีคีย์ เลือกองค์กรแล้วกด “สร้างคีย์”</p>
-      ) : filtered.length === 0 ? (
-        <p className="p-6 text-center text-sm text-muted-foreground">ไม่พบคีย์ที่ตรงกับตัวกรอง</p>
-      ) : (
+      {/* ── ③ Toolbar + table ── */}
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-2 border-b border-border p-3 sm:p-4 lg:flex-row lg:items-center">
+          <div className="relative flex-1 min-w-0">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              aria-label="ค้นหารหัสทดลองใช้"
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); setCurrentPage(1); }}
+              placeholder="ค้นหาอีเมล, บริษัท, รหัส..."
+              className="h-10 sm:h-[38px] pl-9 text-xs"
+            />
+          </div>
+          <div className="lg:w-[170px]">
+            <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v as "all" | TrialKeyStatus); setCurrentPage(1); }}>
+              <SelectTrigger aria-label="กรองสถานะ" className={FILTER_TRIGGER}>
+                <SelectValue placeholder="สถานะ: ทั้งหมด" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">สถานะ: ทั้งหมด</SelectItem>
+                {(Object.keys(STATUS_PILL) as TrialKeyStatus[]).map((s) => (
+                  <SelectItem key={s} value={s}>{STATUS_PILL[s].label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Button
+            variant="outline"
+            className="h-10 sm:h-[38px] shrink-0 text-xs font-semibold text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 lg:ml-auto"
+            disabled={deletableCodes.length === 0}
+            onClick={() => actions.remove(deletableCodes, `ลบรหัสที่หมดอายุ/ยกเลิก ${deletableCodes.length} รายการ?`)}
+          >
+            <Trash2 className="h-3.5 w-3.5 mr-1.5" /> ล้างรหัสที่หมดอายุ/ยกเลิก
+          </Button>
+        </div>
+
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-muted/70 text-xs font-semibold uppercase text-muted-foreground border-b">
+            <thead className="bg-muted/75 text-xs font-semibold text-foreground border-b border-border">
               <tr>
-                <th className="py-3 px-4">คีย์</th>
-                <th className="py-3 px-4">องค์กร</th>
-                <th className="py-3 px-4">สร้างเมื่อ</th>
-                <th className="py-3 px-4 text-center">สถานะ</th>
-                <th className="py-3 px-4 text-right">การจัดการ</th>
+                <th className="py-2.5 px-4">ผู้ทดลอง</th>
+                <th className="py-2.5 px-4">รหัส</th>
+                <th className="py-2.5 px-4">สถานะ</th>
+                <th className="py-2.5 px-4">เวลาที่เหลือ</th>
+                <th className="py-2.5 px-4">บทบาทที่ลองแล้ว</th>
+                <th className="py-2.5 px-4">เข้าล่าสุด</th>
+                <th className="py-2.5 px-4 text-right">การจัดการ</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
-              {paginated.map((k) => {
-                const badge = KEY_BADGE[k.status];
-                const inUse = k.status === "used" && state.orgs[k.orgId]?.keyCode === k.code;
+            <tbody>
+              {paginated.map(({ key: k, status }) => {
+                const remaining = keyRemaining(k, now);
+                const roles = Array.from(new Set(k.log.filter((e) => e.kind === "role" && e.role).map((e) => ROLE_LABEL[e.role!])));
+                const lastSeen = k.log.find((e) => e.kind === "first-login" || e.kind === "login" || e.kind === "role");
                 return (
-                  <tr key={k.code} className="hover:bg-muted/30 transition-colors">
-                    <td className="py-3 px-4 font-mono font-semibold text-primary whitespace-nowrap">{k.code}</td>
-                    <td className="py-3 px-4 text-xs">{orgName(k.orgId)}</td>
-                    <td className="py-3 px-4 text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatThaiDateTime(k.createdAt)}</td>
-                    <td className="py-3 px-4 text-center">
-                      <span className={cn("inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold border", badge.cls)}>
-                        {badge.label}
-                      </span>
-                      {inUse && <div className="mt-1 text-[10px] text-muted-foreground">ใช้อยู่ตอนนี้</div>}
+                  <tr key={k.code} className="border-b border-border/60 last:border-b-0 even:bg-muted/20 hover:bg-muted/40 transition-colors">
+                    <td className="py-2.5 px-4">
+                      <div className="font-semibold text-foreground">{k.email}</div>
+                      <div className="text-xs text-muted-foreground">{k.company ?? "—"}</div>
                     </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
-                      <Button variant="ghost" size="sm" className="text-xs" onClick={() => copyKey(k.code)} aria-label={`คัดลอกคีย์ ${k.code}`}>
-                        <Copy className="h-3.5 w-3.5 mr-1" /> คัดลอก
-                      </Button>
-                      {k.status === "pending" && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-xs text-destructive hover:text-destructive"
-                          onClick={() => onRevoke(k.code)}
-                          aria-label={`ยกเลิกคีย์ ${k.code}`}
-                        >
-                          <XCircle className="h-3.5 w-3.5 mr-1" /> ยกเลิก
-                        </Button>
-                      )}
-                      {isKeyDeletable(state, k) && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-xs text-destructive hover:text-destructive"
-                          onClick={() => setPendingDelete({ codes: [k.code], title: `ลบคีย์ ${k.code}?` })}
-                          aria-label={`ลบคีย์ ${k.code}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5 mr-1" /> ลบ
-                        </Button>
-                      )}
+                    <td className="py-2.5 px-4">
+                      <span className="font-mono font-bold text-xs text-foreground bg-muted/60 px-1.5 py-0.5 rounded whitespace-nowrap">{k.code}</span>
+                    </td>
+                    <td className="py-2.5 px-4"><StatusPill status={status} /></td>
+                    <td className={cn("py-2.5 px-4 whitespace-nowrap", remaining.warn && status === "active" ? "font-semibold text-amber-700" : "text-muted-foreground")}>
+                      {status === "expired" ? "—" : remaining.label}
+                    </td>
+                    <td className="py-2.5 px-4 text-xs text-muted-foreground">{roles.length ? roles.join(" · ") : "—"}</td>
+                    <td className="py-2.5 px-4 text-xs text-muted-foreground whitespace-nowrap">
+                      {lastSeen ? formatThaiDateTime(lastSeen.at) : "—"}
+                    </td>
+                    <td className="py-2.5 px-4">
+                      <RowActions keyRow={k} status={status} actions={actions} onView={() => setDetailCode(k.code)} />
                     </td>
                   </tr>
                 );
               })}
+              {paginated.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-10 px-4 text-center text-sm text-muted-foreground">
+                    {state.keys.length === 0 ? "ยังไม่มีรหัสทดลองใช้ กด “สร้างรหัส” เพื่อเริ่ม" : "ไม่พบรหัสที่ตรงกับเงื่อนไข"}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
-      )}
 
-      {/* Table Footer with Pagination */}
-      {filtered.length > 0 && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border-t">
-          <p className="text-xs text-muted-foreground">
-            แสดง {paginated.length} จากทั้งหมด {filtered.length} คีย์
-          </p>
-          <div className="flex flex-wrap items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setCurrentPage(Math.max(1, page - 1))}
-              disabled={page === 1}
-              className="w-8 h-8 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              aria-label="หน้าก่อนหน้า"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => setCurrentPage(n)}
-                aria-current={page === n ? "page" : undefined}
-                className={cn(
-                  "w-8 h-8 rounded-lg text-xs font-semibold transition-all",
-                  page === n ? "bg-primary text-primary-foreground shadow-2xs" : "border border-border text-foreground hover:bg-muted",
-                )}
-              >
-                {n}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setCurrentPage(Math.min(totalPages, page + 1))}
-              disabled={page === totalPages}
-              className="w-8 h-8 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              aria-label="หน้าถัดไป"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
+        {filtered.length > 0 && (
+          <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
+            <span>แสดง {paginated.length} จากทั้งหมด {filtered.length} รหัส</span>
+            <div className="flex items-center gap-1">
+              <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label="หน้าก่อนหน้า" disabled={page <= 1}
+                onClick={() => setCurrentPage(page - 1)}>
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <span className="tabular-nums">{page} / {totalPages}</span>
+              <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label="หน้าถัดไป" disabled={page >= totalPages}
+                onClick={() => setCurrentPage(page + 1)}>
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </Card>
 
-      <AlertDialog open={pendingDelete !== null} onOpenChange={(open) => !open && setPendingDelete(null)}>
+      <CreateKeyDialog open={createOpen} onOpenChange={setCreateOpen} />
+
+      <KeyDetailSheet
+        keyRow={detail}
+        now={now}
+        onClose={() => setDetailCode(null)}
+        actions={actions}
+      />
+
+      <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{pendingDelete?.title}</AlertDialogTitle>
-            <AlertDialogDescription>
-              คีย์จะถูกลบออกจากประวัติและกู้คืนไม่ได้ ไม่มีผลกับสิทธิ์ทดลองใช้ที่องค์กรใช้อยู่ตอนนี้
-            </AlertDialogDescription>
+            <AlertDialogTitle>{confirm?.title}</AlertDialogTitle>
+            <AlertDialogDescription>{confirm?.description}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-              ลบคีย์
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => { confirm?.run(); setConfirm(null); }}
+            >
+              {confirm?.action}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Card>
+    </div>
+  );
+}
+
+type Actions = {
+  pause: (k: TrialKey) => unknown;
+  resume: (k: TrialKey) => unknown;
+  extend: (k: TrialKey, days: number) => unknown;
+  end: (k: TrialKey) => void;
+  revoke: (k: TrialKey) => void;
+  remove: (codes: string[], title: string) => void;
+};
+
+// ── ปุ่มท้ายแถว: เปลี่ยนตามสถานะ ───────────────────────────────────────────
+function RowActions({ keyRow: k, status, actions, onView }: { keyRow: TrialKey; status: TrialKeyStatus; actions: Actions; onView: () => void }) {
+  return (
+    <div className="flex items-center justify-end gap-1">
+      {status === "paused" ? (
+        <Button variant="outline" size="sm" className={OUTLINE_PRIMARY} onClick={() => actions.resume(k)}>
+          <Play className="h-3.5 w-3.5 mr-1" /> เปิดต่อ
+        </Button>
+      ) : status === "expired" ? (
+        <Button variant="outline" size="sm" className={OUTLINE_PRIMARY} onClick={() => actions.extend(k, k.durationDays)}>
+          <RotateCcw className="h-3.5 w-3.5 mr-1" /> ต่ออายุ
+        </Button>
+      ) : status !== "revoked" ? (
+        <Button variant="outline" size="sm" className={OUTLINE_PRIMARY} onClick={onView}>
+          <Eye className="h-3.5 w-3.5 mr-1" /> ดู
+        </Button>
+      ) : null}
+
+      {(status === "pending" || status === "active" || status === "paused") && (
+        <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-muted-foreground" aria-label={`คัดลอกรหัส ${k.code}`} onClick={() => copyKey(k.code)}>
+          <Copy className="h-3.5 w-3.5" />
+        </Button>
+      )}
+
+      {status === "pending" && (
+        <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50" aria-label={`ยกเลิกรหัส ${k.code}`} onClick={() => actions.revoke(k)}>
+          <Ban className="h-3.5 w-3.5" />
+        </Button>
+      )}
+
+      {(status === "active" || status === "paused") && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-muted-foreground" aria-label={`เมนูเพิ่มเติม ${k.code}`}>
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            {status === "active" && (
+              <>
+                <DropdownMenuItem onClick={() => actions.pause(k)}><PauseCircle className="h-4 w-4 mr-2" /> หยุดทดลองชั่วคราว</DropdownMenuItem>
+                {EXTEND_DAYS.map((d) => (
+                  <DropdownMenuItem key={d} onClick={() => actions.extend(k, d)}><Timer className="h-4 w-4 mr-2" /> ขยายเวลา +{d} วันทำการ</DropdownMenuItem>
+                ))}
+              </>
+            )}
+            <DropdownMenuItem onClick={() => copyText(inviteText(k), "คัดลอกข้อความเชิญแล้ว")}><Mail className="h-4 w-4 mr-2" /> คัดลอกข้อความเชิญ</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="text-red-600 focus:text-red-700" onClick={() => actions.end(k)}><Square className="h-4 w-4 mr-2" /> สิ้นสุดการทดลองทันที</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+
+      {(status === "expired" || status === "revoked") && (
+        <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50" aria-label={`ลบรหัส ${k.code}`}
+          onClick={() => actions.remove([k.code], `ลบรหัส ${k.code}?`)}>
+          <Trash2 className="h-3.5 w-3.5" />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+// ── หน้าต่างสร้างรหัส ───────────────────────────────────────────────────────
+function CreateKeyDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const [email, setEmail] = useState("");
+  const [company, setCompany] = useState("");
+  const [error, setError] = useState("");
+  const [created, setCreated] = useState<TrialKey | null>(null);
+
+  const reset = () => { setEmail(""); setCompany(""); setError(""); setCreated(null); };
+  const close = (next: boolean) => { if (!next) reset(); onOpenChange(next); };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const result = trialStore.generateKey({ email, company });
+    if ("error" in result) {
+      setError(ISSUE_ERROR_TEXT[result.error]);
+      return;
+    }
+    setCreated(result);
+    toast.success(`สร้างรหัสให้ ${result.email} แล้ว`);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{created ? "สร้างรหัสแล้ว" : "สร้างรหัสทดลองใช้"}</DialogTitle>
+          <DialogDescription>
+            {created ? "คัดลอกรหัสหรือข้อความเชิญไปส่งให้ผู้ทดลอง" : "รหัสผูกกับอีเมลผู้ทดลอง เริ่มนับเวลาเมื่อเข้าครั้งแรก"}
+          </DialogDescription>
+        </DialogHeader>
+
+        {created ? (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-primary/20 bg-primary/5 p-4 text-center">
+              <p className="text-xs text-muted-foreground">รหัสทดลองใช้ของ {created.email}</p>
+              <p className="mt-1 font-mono text-2xl font-bold tracking-wider">{created.code}</p>
+            </div>
+            <DialogFooter className="gap-2 sm:gap-2">
+              <Button variant="outline" onClick={() => copyText(inviteText(created), "คัดลอกข้อความเชิญแล้ว")}>
+                <Mail className="h-4 w-4 mr-1.5" /> คัดลอกข้อความเชิญ
+              </Button>
+              <Button onClick={() => copyKey(created.code)}>
+                <Copy className="h-4 w-4 mr-1.5" /> คัดลอกรหัส
+              </Button>
+            </DialogFooter>
+          </div>
+        ) : (
+          <form onSubmit={submit} className="space-y-4" noValidate>
+            <div className="space-y-1.5">
+              <Label htmlFor="trial-key-email">อีเมลผู้ทดลอง *</Label>
+              <Input id="trial-key-email" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setError(""); }}
+                placeholder="name@company.co.th" className="h-10" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="trial-key-company">บริษัท / องค์กร</Label>
+              <Input id="trial-key-company" value={company} onChange={(e) => setCompany(e.target.value)} placeholder="ไม่บังคับ" className="h-10" />
+            </div>
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Timer aria-hidden="true" className="h-3.5 w-3.5 text-primary" />
+              ใช้ได้ <span className="font-semibold text-foreground">{TRIAL_WEEKDAYS} วันทำการ</span> (จันทร์–ศุกร์) นับจากเข้าครั้งแรก
+            </p>
+            {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
+            <DialogFooter className="gap-2 sm:gap-2">
+              <Button type="button" variant="outline" onClick={() => close(false)}>ยกเลิก</Button>
+              <Button type="submit"><KeyRound className="h-4 w-4 mr-1.5" /> สร้างรหัส</Button>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ── แผงรายละเอียดรหัส ───────────────────────────────────────────────────────
+function KeyDetailSheet({ keyRow: k, now, onClose, actions }: { keyRow?: TrialKey; now: number; onClose: () => void; actions: Actions }) {
+  const status = k ? keyStatus(k, now) : "revoked";
+  const remaining = k ? keyRemaining(k, now) : undefined;
+  const logins = k ? k.log.filter((e) => e.kind === "first-login" || e.kind === "login").length : 0;
+
+  return (
+    <Sheet open={Boolean(k)} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+        {k && (
+          <div className="space-y-5">
+            <SheetHeader className="text-left">
+              <SheetTitle className="break-all">{k.email}</SheetTitle>
+              <SheetDescription>{k.company ?? "ไม่ได้ระบุบริษัท"}</SheetDescription>
+            </SheetHeader>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono font-bold text-sm bg-muted/60 px-2 py-0.5 rounded">{k.code}</span>
+              <StatusPill status={status} />
+              <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label={`คัดลอกรหัส ${k.code}`} onClick={() => copyKey(k.code)}>
+                <Copy className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+              <dt className="text-muted-foreground">ระยะเวลา</dt><dd className="font-semibold">{k.durationDays} วันทำการ</dd>
+              <dt className="text-muted-foreground">สร้างเมื่อ</dt><dd className="font-semibold">{formatThaiDateTime(k.createdAt)}</dd>
+              <dt className="text-muted-foreground">เข้าครั้งแรก</dt><dd className="font-semibold">{k.activatedAt ? formatThaiDateTime(k.activatedAt) : "ยังไม่เข้า"}</dd>
+              {k.expiresAt && !k.pausedAt && (
+                <><dt className="text-muted-foreground">หมดอายุ</dt><dd className="font-semibold">{formatThaiDateTime(k.expiresAt)}</dd></>
+              )}
+              <dt className="text-muted-foreground">เวลาที่เหลือ</dt>
+              <dd className={cn("font-semibold", remaining?.warn ? "text-amber-700" : "text-emerald-700")}>{status === "expired" ? "หมดอายุแล้ว" : remaining?.label}</dd>
+              <dt className="text-muted-foreground">เข้าใช้ทั้งหมด</dt><dd className="font-semibold">{logins} ครั้ง</dd>
+            </dl>
+
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-muted-foreground">ประวัติล่าสุด</p>
+              {k.log.length === 0 ? (
+                <p className="text-sm text-muted-foreground">ยังไม่มีการใช้งาน</p>
+              ) : (
+                <ul className="space-y-1.5 text-xs">
+                  {k.log.slice(0, 12).map((e, i) => (
+                    <li key={`${e.at}-${i}`} className="flex gap-3">
+                      <span className="w-36 shrink-0 tabular-nums text-muted-foreground">{formatThaiDateTime(e.at)}</span>
+                      <span>{LOG_TEXT[e.kind](e)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {status === "active" && (
+                <>
+                  <Button variant="outline" size="sm" className="border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 hover:text-amber-900" onClick={() => actions.pause(k)}>
+                    <PauseCircle className="h-4 w-4 mr-1.5" /> หยุดชั่วคราว
+                  </Button>
+                  <Button variant="outline" size="sm" className={OUTLINE_PRIMARY} onClick={() => actions.extend(k, 3)}>
+                    <Timer className="h-4 w-4 mr-1.5" /> ขยาย +3 วันทำการ
+                  </Button>
+                </>
+              )}
+              {status === "paused" && (
+                <Button variant="outline" size="sm" className={OUTLINE_PRIMARY} onClick={() => actions.resume(k)}>
+                  <Play className="h-4 w-4 mr-1.5" /> เปิดต่อ
+                </Button>
+              )}
+              {status === "expired" && (
+                <Button variant="outline" size="sm" className={OUTLINE_PRIMARY} onClick={() => actions.extend(k, k.durationDays)}>
+                  <RotateCcw className="h-4 w-4 mr-1.5" /> ต่ออายุ {k.durationDays} วันทำการ
+                </Button>
+              )}
+              {(status === "active" || status === "paused") && (
+                <Button variant="outline" size="sm" className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700" onClick={() => actions.end(k)}>
+                  <Square className="h-4 w-4 mr-1.5" /> สิ้นสุดทันที
+                </Button>
+              )}
+              {status === "pending" && (
+                <Button variant="outline" size="sm" className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700" onClick={() => actions.revoke(k)}>
+                  <Ban className="h-4 w-4 mr-1.5" /> ยกเลิกรหัส
+                </Button>
+              )}
+              {status !== "revoked" && (
+                <Button variant="outline" size="sm" onClick={() => copyText(inviteText(k), "คัดลอกข้อความเชิญแล้ว")}>
+                  <Mail className="h-4 w-4 mr-1.5" /> คัดลอกข้อความเชิญ
+                </Button>
+              )}
+            </div>
+
+            {status === "active" && (
+              <div className="rounded-lg border border-dashed border-border p-3">
+                <p className="text-xs font-bold">เครื่องมือทดสอบเดโม</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" className="text-xs" onClick={() => { trialStore.setExpiresIn(k.code, 60 * 60 * 1000); toast.success("ตั้งให้เหลือ 1 ชม. แล้ว"); }}>
+                    <Hourglass className="h-3.5 w-3.5 mr-1.5" /> เหลือ 1 ชม.
+                  </Button>
+                  <Button variant="outline" size="sm" className="text-xs" onClick={() => { trialStore.expireNow(k.code); toast.success("ตั้งให้หมดอายุทันทีแล้ว"); }}>
+                    <TimerOff className="h-3.5 w-3.5 mr-1.5" /> หมดอายุทันที
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 }

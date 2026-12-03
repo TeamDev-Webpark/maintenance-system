@@ -4,6 +4,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Login from "./pages/Login.tsx";
+import LoginSplit from "./pages/LoginSplit.tsx";
 import TechnicianBoard from "./pages/TechnicianBoard.tsx";
 import AssessmentForm from "./pages/AssessmentForm.tsx";
 import RequestForm from "./pages/RequestForm.tsx";
@@ -30,7 +31,9 @@ import WorkOrderManagementUnified from "./pages/WorkOrderManagementUnified.tsx";
 
 import ErrorBoundary from "./components/ErrorBoundary.tsx";
 import { TrialGate } from "./components/TrialGate.tsx";
-import TrialActivation from "./pages/TrialActivation.tsx";
+import { RequireRole } from "./components/RouteGuards.tsx";
+import { ROUTE_ROLES } from "./lib/routeAccess.ts";
+import TrialRolePicker from "./pages/TrialRolePicker.tsx";
 
 const queryClient = new QueryClient();
 
@@ -42,44 +45,65 @@ const App = () => (
       <ErrorBoundary>
         <BrowserRouter>
           <Routes>
-            <Route path="/" element={<Login />} />
-            <Route path="/activate" element={<TrialActivation />} />
+            {/* หน้าเข้าสู่ระบบหลัก: แบ่งจอ 40/60 เปิดที่แท็บทดลองใช้ */}
+            <Route path="/" element={<LoginSplit />} />
+            {/* หน้าเข้าสู่ระบบแบบการ์ดกลางจอ (เก็บไว้เป็นทางเลือก) */}
+            <Route path="/login/card" element={<Login />} />
+            <Route path="/login/split" element={<Navigate to="/" replace />} />
+            <Route path="/trial/roles" element={<TrialRolePicker />} />
+            <Route path="/activate" element={<Navigate to="/" replace />} />
             {/* ทุกหน้าในระบบผ่านการตรวจสิทธิ์ทดลองใช้จากจุดเดียว */}
             <Route element={<TrialGate />}>
-            <Route path="/board" element={<TechnicianBoard />} />
-            <Route path="/request" element={<RequestForm />} />
-            <Route path="/notifications" element={<NotificationCenter />} />
-            <Route path="/assessment/:id" element={<AssessmentForm />} />
-            <Route path="/admin/dashboard" element={<AdminDashboard />} />
-            <Route path="/admin/spare-requests" element={<AdminDashboard defaultTab="spare-requests" />} />
-            <Route path="/admin/technician-history" element={<AdminDashboard defaultTab="technician-history" />} />
-            <Route path="/admin/technician/:id" element={<AdminDashboard />} />
-            <Route path="/spare-parts" element={<SpareParts />} />
-            <Route path="/admin/spare-parts" element={<SpareParts />} />
-            <Route path="/checksheet" element={<AdminDashboard />} />
-            <Route path="/admin/checksheet" element={<AdminDashboard />} />
+            <Route element={<RequireRole roles={ROUTE_ROLES.board} />}>
+              <Route path="/board" element={<TechnicianBoard />} />
+            </Route>
+            <Route element={<RequireRole roles={ROUTE_ROLES.anyone} />}>
+              <Route path="/request" element={<RequestForm />} />
+              <Route path="/notifications" element={<NotificationCenter />} />
+            </Route>
+            <Route element={<RequireRole roles={ROUTE_ROLES.assessment} />}>
+              <Route path="/assessment/:id" element={<AssessmentForm />} />
+            </Route>
+            <Route element={<RequireRole roles={ROUTE_ROLES.admin} />}>
+              <Route path="/admin/dashboard" element={<AdminDashboard />} />
+              <Route path="/admin/spare-requests" element={<AdminDashboard defaultTab="spare-requests" />} />
+              <Route path="/admin/technician-history" element={<AdminDashboard defaultTab="technician-history" />} />
+              <Route path="/admin/technician/:id" element={<AdminDashboard />} />
+              <Route path="/spare-parts" element={<SpareParts />} />
+              <Route path="/admin/spare-parts" element={<SpareParts />} />
+              <Route path="/checksheet" element={<AdminDashboard />} />
+              <Route path="/admin/checksheet" element={<AdminDashboard />} />
+            </Route>
             {/* QC */}
-            <Route path="/qc/dashboard" element={<QCDashboard />} />
-            <Route path="/qc/schedule" element={<QCDashboard />} />
-            <Route path="/qc/record/:id" element={<QCRecordDetail />} />
+            <Route element={<RequireRole roles={ROUTE_ROLES.qc} />}>
+              <Route path="/qc/dashboard" element={<QCDashboard />} />
+              <Route path="/qc/schedule" element={<QCDashboard />} />
+              <Route path="/qc/record/:id" element={<QCRecordDetail />} />
+            </Route>
             {/* Executive */}
-            <Route path="/executive/dashboard" element={<ExecutiveDashboard />} />
-            <Route path="/executive/purchase-approval" element={<ExecutivePurchaseApproval />} />
-            <Route path="/executive/user-approval" element={<ExecutiveUserApproval />} />
+            <Route element={<RequireRole roles={ROUTE_ROLES.executive} />}>
+              <Route path="/executive/dashboard" element={<ExecutiveDashboard />} />
+              <Route path="/executive/purchase-approval" element={<ExecutivePurchaseApproval />} />
+              <Route path="/executive/user-approval" element={<ExecutiveUserApproval />} />
+            </Route>
             {/* Superadmin */}
-            <Route path="/superadmin/dashboard" element={<SuperadminDashboard />} />
-            <Route path="/superadmin/users" element={<Navigate to="/superadmin/dashboard?tab=users" replace />} />
-            <Route path="/superadmin/work-requests" element={<Navigate to="/superadmin/dashboard?tab=work-requests" replace />} />
-            <Route path="/superadmin/spare-parts" element={<Navigate to="/superadmin/dashboard?tab=spare-parts" replace />} />
-            <Route path="/superadmin/approvals" element={<Navigate to="/superadmin/dashboard?tab=approvals" replace />} />
-            <Route path="/superadmin/settings" element={<Navigate to="/superadmin/dashboard?tab=settings" replace />} />
-            <Route path="/superadmin/audit-log" element={<Navigate to="/superadmin/dashboard?tab=audit-log" replace />} />
-            <Route path="/superadmin/qc" element={<Navigate to="/superadmin/dashboard?tab=qc" replace />} />
+            <Route element={<RequireRole roles={ROUTE_ROLES.superadmin} />}>
+              <Route path="/superadmin/dashboard" element={<SuperadminDashboard />} />
+              <Route path="/superadmin/users" element={<Navigate to="/superadmin/dashboard?tab=users" replace />} />
+              <Route path="/superadmin/work-requests" element={<Navigate to="/superadmin/dashboard?tab=work-requests" replace />} />
+              <Route path="/superadmin/spare-parts" element={<Navigate to="/superadmin/dashboard?tab=spare-parts" replace />} />
+              <Route path="/superadmin/approvals" element={<Navigate to="/superadmin/dashboard?tab=approvals" replace />} />
+              <Route path="/superadmin/settings" element={<Navigate to="/superadmin/dashboard?tab=settings" replace />} />
+              <Route path="/superadmin/audit-log" element={<Navigate to="/superadmin/dashboard?tab=audit-log" replace />} />
+              <Route path="/superadmin/qc" element={<Navigate to="/superadmin/dashboard?tab=qc" replace />} />
+            </Route>
             {/* Work Order Management (Unified Assign + Status) */}
-            <Route path="/work-orders" element={<WorkOrderManagementUnified />} />
-            <Route path="/superadmin/work-orders" element={<WorkOrderManagementUnified />} />
-            <Route path="/work-orders/unified" element={<WorkOrderManagementUnified />} />
-            <Route path="/superadmin/work-orders-unified" element={<WorkOrderManagementUnified />} />
+            <Route element={<RequireRole roles={ROUTE_ROLES.workOrders} />}>
+              <Route path="/work-orders" element={<WorkOrderManagementUnified />} />
+              <Route path="/superadmin/work-orders" element={<WorkOrderManagementUnified />} />
+              <Route path="/work-orders/unified" element={<WorkOrderManagementUnified />} />
+              <Route path="/superadmin/work-orders-unified" element={<WorkOrderManagementUnified />} />
+            </Route>
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>

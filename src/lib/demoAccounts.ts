@@ -28,12 +28,16 @@ export const ROLE_LABEL: Record<Role, string> = {
   superadmin: "Superadmin",
 };
 
-/** บทบาทที่กรอกคีย์เปิดสิทธิ์ทดลองใช้ให้องค์กรได้ */
-export const TRIAL_ACTIVATOR_ROLES: Role[] = ["admin", "executive"];
-export const canActivateTrial = (role?: Role) => Boolean(role && TRIAL_ACTIVATOR_ROLES.includes(role));
+/** บทบาทที่ผู้ทดลองใช้ (คนนอก) เลือกเข้าไปลองได้ — Superadmin สงวนไว้สำหรับผู้ให้บริการ */
+export const TRIAL_ROLES: Role[] = ["technician", "requester", "admin", "qc", "executive"];
+
+/** รหัสผ่านของบัญชีพนักงานเดโมทุกบัญชี */
+export const DEMO_PASSWORD = "demo1234";
+export const DEMO_EMAIL_DOMAIN = "fixflow.demo";
 
 export interface DemoAccount {
   username: string;
+  email: string;
   role: Role;
   orgId?: OrgId;
   emp_id: string;
@@ -42,29 +46,30 @@ export interface DemoAccount {
 }
 
 const ORG_A_ACCOUNTS: DemoAccount[] = [
-  { username: "somsak.t", role: "technician", orgId: "org-a", emp_id: "TECH001", name: "สมศักดิ์ ช่างไฟ", department: "Maintenance" },
-  { username: "nophon.r", role: "requester", orgId: "org-a", emp_id: "REQ042", name: "นภดล ฝ่ายผลิต", department: "ฝ่ายผลิต" },
-  { username: "admin", role: "admin", orgId: "org-a", emp_id: "ADMIN001", name: "ผู้จัดการฝ่ายซ่อมบำรุง", department: "Management" },
-  { username: "qc", role: "qc", orgId: "org-a", emp_id: "QC001", name: "ณัฐพงศ์ QC", department: "ฝ่ายควบคุมคุณภาพ" },
-  { username: "executive", role: "executive", orgId: "org-a", emp_id: "EXEC001", name: "ผู้บริหาร", department: "Executive" },
+  { username: "somsak.t", email: "somsak.t@fixflow.demo", role: "technician", orgId: "org-a", emp_id: "TECH001", name: "สมศักดิ์ ช่างไฟ", department: "Maintenance" },
+  { username: "nophon.r", email: "nophon.r@fixflow.demo", role: "requester", orgId: "org-a", emp_id: "REQ042", name: "นภดล ฝ่ายผลิต", department: "ฝ่ายผลิต" },
+  { username: "admin", email: "admin@fixflow.demo", role: "admin", orgId: "org-a", emp_id: "ADMIN001", name: "ผู้จัดการฝ่ายซ่อมบำรุง", department: "Management" },
+  { username: "qc", email: "qc@fixflow.demo", role: "qc", orgId: "org-a", emp_id: "QC001", name: "ณัฐพงศ์ QC", department: "ฝ่ายควบคุมคุณภาพ" },
+  { username: "executive", email: "executive@fixflow.demo", role: "executive", orgId: "org-a", emp_id: "EXEC001", name: "ผู้บริหาร", department: "Executive" },
 ];
 
 // องค์กร B: บทบาทเดียวกับองค์กร A ต่อท้ายชื่อผู้ใช้ด้วย ".b"
-const ORG_B_ACCOUNTS: DemoAccount[] = ORG_A_ACCOUNTS.map((a) => ({
-  ...a,
-  username: a.username === "nophon.r" ? "nophon.b" : a.username === "somsak.t" ? "somsak.b" : `${a.username}.b`,
-  orgId: "org-b",
-  emp_id: `${a.emp_id}-B`,
-}));
+const ORG_B_ACCOUNTS: DemoAccount[] = ORG_A_ACCOUNTS.map((a) => {
+  const username = a.username === "nophon.r" ? "nophon.b" : a.username === "somsak.t" ? "somsak.b" : `${a.username}.b`;
+  return { ...a, username, email: `${username}@${DEMO_EMAIL_DOMAIN}`, orgId: "org-b", emp_id: `${a.emp_id}-B` };
+});
 
 export const DEMO_ACCOUNTS: DemoAccount[] = [
   ...ORG_A_ACCOUNTS,
   ...ORG_B_ACCOUNTS,
-  { username: "superadmin", role: "superadmin", emp_id: "SA001", name: "System Superadmin", department: "IT" },
+  { username: "superadmin", email: "superadmin@fixflow.demo", role: "superadmin", emp_id: "SA001", name: "System Superadmin", department: "IT" },
 ];
 
-export const findAccount = (username: string) =>
-  DEMO_ACCOUNTS.find((a) => a.username === username.trim().toLowerCase());
+/** หาบัญชีพนักงานจากอีเมล (หรือชื่อผู้ใช้เดิม) */
+export const findAccount = (emailOrUsername: string) => {
+  const q = emailOrUsername.trim().toLowerCase();
+  return DEMO_ACCOUNTS.find((a) => a.email === q || a.username === q);
+};
 
 export const accountFor = (role: Role, orgId: OrgId) =>
   DEMO_ACCOUNTS.find((a) => a.role === role && (role === "superadmin" || a.orgId === orgId))!;
@@ -76,6 +81,8 @@ export interface SessionUser {
   role?: Role;
   orgId?: OrgId;
   skills?: string[];
+  /** มีเมื่อเข้าด้วยอีเมล + รหัสทดลองใช้ (คนนอกองค์กร) */
+  trial?: { code: string; email: string };
 }
 
 export const SESSION_KEY = "fixflow_user";

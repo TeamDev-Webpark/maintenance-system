@@ -103,8 +103,9 @@ const ISSUE_FREQUENCY_LABEL: Record<RequestDetails["issue_frequency"], string> =
 };
 
 const MACHINE_OPERABILITY_LABEL: Record<RequestDetails["machine_operability"], string> = {
-  operable: "ยังใช้งานได้",
-  inoperable: "ใช้งานไม่ได้",
+  running: "ยังทำงานปกติ",
+  degraded: "ทำงานได้แต่ผิดปกติ",
+  stopped: "หยุดทำงาน",
 };
 
 const formatWorkCategory = (category: RequestDetails["job_type"]) => {

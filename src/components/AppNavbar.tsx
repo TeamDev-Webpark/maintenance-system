@@ -1,46 +1,26 @@
 import type { ReactNode } from "react";
-import { ChevronDown, Clock, LogOut, Menu, X } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, LogOut, Menu, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { orgName } from "@/lib/demoAccounts";
 import { formatThaiDateTime, trialRemaining, useCurrentTrial } from "@/lib/trialStore";
 
-/** ป้ายนับถอยหลังสิทธิ์ทดลองใช้ แสดงเฉพาะบัญชีองค์กรเดโมที่เปิดสิทธิ์แล้ว (อัปเดตทุกนาที) */
-function TrialChip() {
-  const { user, trial, status, now } = useCurrentTrial();
-  if (!trial || status !== "active") return null;
-  const { label, warn } = trialRemaining(now, trial.expiresAt);
-  const expiry = `หมดอายุ ${formatThaiDateTime(trial.expiresAt)}`;
-  return (
-    <div className="order-last flex min-w-0 basis-full sm:order-none sm:basis-auto sm:max-w-xs">
-      <span
-        title={`${orgName(user?.orgId)} · ทดลองใช้ ${expiry}`}
-        aria-label={`สิทธิ์ทดลองใช้ ${label} ${expiry}`}
-        className={cn(
-          "inline-flex min-w-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold tabular-nums",
-          warn ? "border-amber-400/40 bg-amber-500/30" : "border-white/20 bg-white/10",
-        )}
-      >
-        <Clock aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-        <span className="truncate">ทดลองใช้ · {label}</span>
-      </span>
-    </div>
-  );
-}
-
-/** วันหมดอายุแบบเต็มในเมนูโปรไฟล์ */
+/** สิทธิ์ทดลองใช้ในเมนูโปรไฟล์ (แถบเวลาที่เหลืออยู่บนสุดของหน้า จาก TrialGate) */
 function TrialExpiryDetail() {
-  const { user, trial, status, now } = useCurrentTrial();
-  if (!trial || status !== "active") return null;
-  const { label, warn } = trialRemaining(now, trial.expiresAt);
+  const navigate = useNavigate();
+  const { key, status, now } = useCurrentTrial();
+  if (!key?.expiresAt || status !== "active") return null;
+  const { label, warn } = trialRemaining(now, key.expiresAt);
   return (
     <div className="border-b p-4 text-sm">
-      <p className="mb-1 font-bold">สิทธิ์ทดลองใช้ · {orgName(user?.orgId)}</p>
+      <p className="mb-1 font-bold">ทดลองใช้ · {key.email}</p>
       <p className={cn("font-semibold", warn ? "text-amber-700" : "text-foreground")}>{label}</p>
-      <p className="text-xs text-muted-foreground">หมดอายุ {formatThaiDateTime(trial.expiresAt)}</p>
+      <p className="text-xs text-muted-foreground">หมดอายุ {formatThaiDateTime(key.expiresAt)}</p>
+      <Button variant="outline" size="sm" className="mt-3 w-full" onClick={() => navigate("/trial/roles")}>
+        <ArrowLeftRight className="h-3.5 w-3.5 mr-1.5" /> เปลี่ยนบทบาท
+      </Button>
     </div>
   );
 }
@@ -137,7 +117,6 @@ export function AppNavbar({
             {actions}
           </div>
         )}
-        <TrialChip />
         <div className="flex min-w-0 max-w-[50%] items-center gap-2 border-l border-white/20 pl-2 sm:gap-2.5 sm:pl-3" title={`${name} · ${details}`}>
           <Popover>
             <PopoverTrigger

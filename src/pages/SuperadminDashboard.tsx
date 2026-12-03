@@ -127,7 +127,7 @@ const NAV_GROUPS: {
     items: [
       { key: "users",         label: "จัดการผู้ใช้งาน", sublabel: "User Management",       icon: <Users className="h-5 w-5" /> },
       { key: "approvals",     label: "การอนุมัติ",      sublabel: "PO & User Access",      icon: <ShieldCheck className="h-5 w-5" /> },
-      { key: "trial-keys",    label: "สิทธิ์ทดลองใช้",   sublabel: "Trial Keys",            icon: <KeyRound className="h-5 w-5" /> },
+      { key: "trial-keys",    label: "รหัสทดลองใช้",    sublabel: "Trial Keys",            icon: <KeyRound className="h-5 w-5" /> },
     ],
   },
   {

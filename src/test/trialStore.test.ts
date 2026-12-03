@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { calculateTrialExpiration, trialRemaining, trialStatus, trialStore, TRIAL_STORAGE_KEY } from "@/lib/trialStore";
+import { calculateTrialExpiration, keyStatus, trialRemaining, trialStore, TRIAL_STORAGE_KEY } from "@/lib/trialStore";
 
 // เวลาไทย (+07:00) → Date
 const bkk = (s: string) => new Date(`${s}+07:00`);
@@ -45,74 +45,115 @@ describe("trialRemaining", () => {
   });
 });
 
-describe("trialStore activation", () => {
+const issue = (email: string, now: Date) => {
+  const k = trialStore.generateKey({ email }, now);
+  if ("error" in k) throw new Error(k.error);
+  return k;
+};
+
+describe("trialStore sign-in", () => {
   const now = bkk("2026-12-02T10:00:00");
 
-  it("rejects wrong, other-org, revoked and used keys", () => {
-    const a = trialStore.generateKey("org-a", now);
-    const b = trialStore.generateKey("org-b", now);
-    const revoked = trialStore.generateKey("org-a", now);
-    if ("error" in a || "error" in b || "error" in revoked) throw new Error("generate failed");
-    trialStore.revokeKey(revoked.code);
+  it("only accepts the email the key was issued to, and starts the clock on first sign-in", () => {
+    const k = issue("Buyer@Acme.co.th", now);
+    expect(k.email).toBe("buyer@acme.co.th");
+    expect(keyStatus(k, now.getTime())).toBe("pending");
 
-    expect(trialStore.activate("org-a", "FX-NOPE-NOPE", "admin", now)).toEqual({ ok: false, error: "not-found" });
-    expect(trialStore.activate("org-a", b.code, "admin", now)).toEqual({ ok: false, error: "other-org" });
-    expect(trialStore.activate("org-a", revoked.code, "admin", now)).toEqual({ ok: false, error: "revoked" });
+    expect(trialStore.signIn("other@acme.co.th", k.code, now)).toEqual({ ok: false, error: "invalid" });
+    expect(trialStore.signIn("buyer@acme.co.th", "FX-NOPE-NOPE", now)).toEqual({ ok: false, error: "invalid" });
 
-    const ok = trialStore.activate("org-a", ` ${a.code.toLowerCase()} `, "admin", now);
+    const ok = trialStore.signIn(" BUYER@acme.co.th ", ` ${k.code.toLowerCase()} `, now);
     expect(ok.ok).toBe(true);
-    expect(trialStore.getOrgTrial("org-a")?.expiresAt).toBe(bkk("2026-12-11T10:00:00").toISOString());
-    expect(trialStore.getState().keys.find((k) => k.code === a.code)?.status).toBe("used");
+    const key = trialStore.getKey(k.code)!;
+    expect(key.expiresAt).toBe(bkk("2026-12-11T10:00:00").toISOString());
+    expect(keyStatus(key, now.getTime())).toBe("active");
 
-    trialStore.resetOrg("org-a");
-    expect(trialStore.activate("org-a", a.code, "admin", now)).toEqual({ ok: false, error: "used" });
+    // เข้าซ้ำได้ เวลาไม่เริ่มใหม่
+    const later = bkk("2026-12-04T09:00:00");
+    expect(trialStore.signIn("buyer@acme.co.th", k.code, later).ok).toBe(true);
+    expect(trialStore.getKey(k.code)!.expiresAt).toBe(bkk("2026-12-11T10:00:00").toISOString());
+    expect(trialStore.getKey(k.code)!.log.map((e) => e.kind)).toEqual(["login", "first-login"]);
   });
 
-  it("only revokes pending keys and blocks new keys for an active org", () => {
-    const a = trialStore.generateKey("org-a", now);
-    if ("error" in a) throw new Error("generate failed");
-    trialStore.activate("org-a", a.code, "admin", now);
-    expect(trialStore.revokeKey(a.code)).toBe(false);
-    expect(trialStore.generateKey("org-a", now)).toEqual({ error: "already-active" });
+  it("refuses revoked, paused and expired keys", () => {
+    const revoked = issue("a@x.com", now);
+    trialStore.revokeKey(revoked.code, now);
+    expect(trialStore.signIn("a@x.com", revoked.code, now)).toEqual({ ok: false, error: "revoked" });
+
+    const paused = issue("b@x.com", now);
+    trialStore.signIn("b@x.com", paused.code, now);
+    trialStore.pause(paused.code, now);
+    expect(trialStore.signIn("b@x.com", paused.code, now)).toEqual({ ok: false, error: "paused" });
+
+    const expired = issue("c@x.com", now);
+    trialStore.signIn("c@x.com", expired.code, now);
+    trialStore.expireNow(expired.code, now);
+    expect(trialStore.signIn("c@x.com", expired.code, now)).toEqual({ ok: false, error: "expired" });
   });
 
-  it("reports expiry and supports expire-now for demos", () => {
-    const a = trialStore.generateKey("org-b", now);
-    if ("error" in a) throw new Error("generate failed");
-    trialStore.activate("org-b", a.code, "admin.b", now);
-    const trial = trialStore.getOrgTrial("org-b");
-    expect(trialStatus(trial, now.getTime())).toBe("active");
-    expect(trialStatus(trial, bkk("2026-12-11T10:00:00").getTime())).toBe("expired");
+  it("allows one usable key per email and validates the email", () => {
+    expect(trialStore.generateKey({ email: "not-an-email" }, now)).toEqual({ error: "invalid-email" });
+    const k = issue("a@x.com", now);
+    expect(trialStore.generateKey({ email: "A@x.com" }, now)).toEqual({ error: "email-busy" });
+    trialStore.revokeKey(k.code, now);
+    expect("code" in trialStore.generateKey({ email: "a@x.com" }, now)).toBe(true);
+  });
+});
 
-    trialStore.expireNow("org-b", now);
-    expect(trialStatus(trialStore.getOrgTrial("org-b"), now.getTime())).toBe("expired");
-    expect(trialStore.getOrgTrial("org-a")).toBeUndefined();
+describe("trialStore superadmin controls", () => {
+  const now = bkk("2026-12-02T10:00:00");
 
-    // หมดอายุแล้วออกคีย์ใหม่และต่ออายุได้
-    const renewal = trialStore.generateKey("org-b", now);
-    if ("error" in renewal) throw new Error("renewal key not issued");
-    expect(trialStore.activate("org-b", renewal.code, "admin.b", now).ok).toBe(true);
-    expect(trialStatus(trialStore.getOrgTrial("org-b"), now.getTime())).toBe("active");
+  it("pauses without losing time, then resumes with the same time left", () => {
+    const k = issue("a@x.com", now);
+    trialStore.signIn("a@x.com", k.code, now);
+    const left = new Date(trialStore.getKey(k.code)!.expiresAt!).getTime() - now.getTime();
+
+    trialStore.pause(k.code, now);
+    expect(keyStatus(trialStore.getKey(k.code), now.getTime())).toBe("paused");
+
+    const resumeAt = bkk("2026-12-20T08:00:00");
+    trialStore.resume(k.code, resumeAt);
+    const key = trialStore.getKey(k.code)!;
+    expect(keyStatus(key, resumeAt.getTime())).toBe("active");
+    expect(new Date(key.expiresAt!).getTime() - resumeAt.getTime()).toBe(left);
+  });
+
+  it("extends from the current expiry, ends now, and renews an expired key", () => {
+    const k = issue("a@x.com", now);
+    trialStore.signIn("a@x.com", k.code, now);
+    trialStore.extend(k.code, 3, now);
+    // ศุกร์ 11 ธ.ค. + 3 วันทำการ = พุธ 16 ธ.ค.
+    expect(trialStore.getKey(k.code)!.expiresAt).toBe(bkk("2026-12-16T10:00:00").toISOString());
+
+    trialStore.endNow(k.code, now);
+    expect(keyStatus(trialStore.getKey(k.code), now.getTime())).toBe("expired");
+
+    trialStore.extend(k.code, 7, now);
+    expect(keyStatus(trialStore.getKey(k.code), now.getTime())).toBe("active");
+  });
+
+  it("only revokes unused keys", () => {
+    const k = issue("a@x.com", now);
+    trialStore.signIn("a@x.com", k.code, now);
+    expect(trialStore.revokeKey(k.code, now)).toBe(false);
   });
 });
 
 describe("trialStore.deleteKeys", () => {
   const now = new Date("2026-12-02T10:00:00+07:00");
 
-  it("deletes revoked and old used keys, but never pending or in-use keys", () => {
-    const pending = trialStore.generateKey("org-a", now);
-    const revoked = trialStore.generateKey("org-a", now);
-    const oldUsed = trialStore.generateKey("org-b", now);
-    if ("error" in pending || "error" in revoked || "error" in oldUsed) throw new Error("generate failed");
-    trialStore.revokeKey(revoked.code);
-    trialStore.activate("org-b", oldUsed.code, "admin.b", now);
-    trialStore.expireNow("org-b", now);
-    const current = trialStore.generateKey("org-b", now);
-    if ("error" in current) throw new Error("renewal failed");
-    trialStore.activate("org-b", current.code, "admin.b", now);
+  it("deletes revoked and expired keys, but never pending, active or paused keys", () => {
+    const pending = issue("p@x.com", now);
+    const revoked = issue("r@x.com", now);
+    trialStore.revokeKey(revoked.code, now);
+    const expired = issue("e@x.com", now);
+    trialStore.signIn("e@x.com", expired.code, now);
+    trialStore.expireNow(expired.code, now);
+    const active = issue("a@x.com", now);
+    trialStore.signIn("a@x.com", active.code, now);
 
-    const removed = trialStore.deleteKeys([pending.code, revoked.code, oldUsed.code, current.code]);
+    const removed = trialStore.deleteKeys([pending.code, revoked.code, expired.code, active.code], now);
     expect(removed).toBe(2);
-    expect(trialStore.getState().keys.map((k) => k.code).sort()).toEqual([current.code, pending.code].sort());
+    expect(trialStore.getState().keys.map((k) => k.code).sort()).toEqual([active.code, pending.code].sort());
   });
 });

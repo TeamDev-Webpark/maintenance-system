@@ -1,13 +1,14 @@
 import { useEffect, type ReactNode } from "react";
 import { Navigate, Outlet, useNavigate } from "react-router-dom";
-import { Clock, LogOut, TimerOff } from "lucide-react";
+import { ArrowLeftRight, Ban, Clock, LogOut, PauseCircle, TimerOff } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { SESSION_KEY, canActivateTrial, orgName } from "@/lib/demoAccounts";
-import { formatThaiDateTime, trialRemaining, useCurrentTrial } from "@/lib/trialStore";
+import { cn } from "@/lib/utils";
+import { ROLE_LABEL, SESSION_KEY } from "@/lib/demoAccounts";
+import { formatThaiDateTime, trialRemaining, useCurrentTrial, type CurrentTrialStatus } from "@/lib/trialStore";
 
-/** โครงหน้าเต็มจอสำหรับหน้าสิทธิ์ทดลองใช้ (ใช้ร่วมกับหน้ากรอกคีย์) */
+/** โครงหน้าเต็มจอสำหรับข้อความเรื่องสิทธิ์ทดลองใช้ */
 export function TrialScreen({ title, description, children }: { title: string; description: ReactNode; children?: ReactNode }) {
   const navigate = useNavigate();
   const logout = () => {
@@ -28,21 +29,55 @@ export function TrialScreen({ title, description, children }: { title: string; d
         </div>
         <div className="text-sm text-muted-foreground space-y-2">{description}</div>
         {children}
-        <Button type="button" variant="ghost" className="w-full text-muted-foreground" onClick={logout}>
-          <LogOut className="h-4 w-4 mr-2" /> ออกจากระบบ
+        <Button type="button" variant="outline" className="w-full" onClick={logout}>
+          <LogOut className="h-4 w-4 mr-2" /> กลับไปหน้าเข้าสู่ระบบ
         </Button>
       </Card>
     </main>
   );
 }
 
+const ENDED_TEXT: Record<Exclude<CurrentTrialStatus, "none" | "active" | "pending">, { title: string; body: string; icon: ReactNode }> = {
+  expired: {
+    title: "สิทธิ์ทดลองหมดอายุแล้ว",
+    body: "ช่วงทดลองใช้ของคุณสิ้นสุดแล้ว กรุณาติดต่อผู้ให้บริการเพื่อขอต่ออายุ",
+    icon: <TimerOff className="h-4 w-4 mt-0.5 shrink-0 text-destructive" />,
+  },
+  paused: {
+    title: "สิทธิ์ทดลองถูกหยุดชั่วคราว",
+    body: "ผู้ให้บริการหยุดสิทธิ์ทดลองใช้ของคุณไว้ชั่วคราว เวลาที่เหลือยังเก็บไว้ กรุณาติดต่อผู้ให้บริการ",
+    icon: <PauseCircle className="h-4 w-4 mt-0.5 shrink-0 text-amber-600" />,
+  },
+  revoked: {
+    title: "รหัสทดลองใช้ถูกยกเลิก",
+    body: "รหัสทดลองใช้นี้ใช้งานไม่ได้แล้ว กรุณาติดต่อผู้ให้บริการเพื่อขอรหัสใหม่",
+    icon: <Ban className="h-4 w-4 mt-0.5 shrink-0 text-destructive" />,
+  },
+};
+
+/** หน้าแจ้งว่าใช้สิทธิ์ทดลองต่อไม่ได้ (หมดอายุ / หยุดชั่วคราว / ยกเลิก) */
+export function TrialEndedScreen({ status }: { status: CurrentTrialStatus }) {
+  const text = ENDED_TEXT[status === "paused" || status === "revoked" ? status : "expired"];
+  return (
+    <TrialScreen
+      title={text.title}
+      description={
+        <p className="flex items-start gap-2">
+          {text.icon}
+          <span>{text.body}</span>
+        </p>
+      }
+    />
+  );
+}
+
 const WARNED_KEY = "fixflow_trial_warned";
 
-/** แจ้งเตือนครั้งเดียวต่อแท็บเมื่อใกล้หมดอายุ (จำไว้ตามวันหมดอายุ สิทธิ์ใหม่จะเตือนใหม่) */
-function useExpiryWarning(orgId: string | undefined, expiresAt: string | undefined, warn: boolean) {
+/** แจ้งเตือนครั้งเดียวต่อแท็บเมื่อใกล้หมดอายุ (จำไว้ตามวันหมดอายุ) */
+function useExpiryWarning(code: string | undefined, expiresAt: string | undefined, warn: boolean) {
   useEffect(() => {
-    if (!orgId || !expiresAt || !warn) return;
-    const marker = `${orgId}|${expiresAt}`;
+    if (!code || !expiresAt || !warn) return;
+    const marker = `${code}|${expiresAt}`;
     try {
       if (sessionStorage.getItem(WARNED_KEY) === marker) return;
       sessionStorage.setItem(WARNED_KEY, marker);
@@ -50,45 +85,62 @@ function useExpiryWarning(orgId: string | undefined, expiresAt: string | undefin
       /* ไม่มี sessionStorage ก็เตือนได้ */
     }
     toast.warning(`สิทธิ์ทดลองใช้ใกล้หมดแล้ว หมดอายุ ${formatThaiDateTime(expiresAt)}`, { duration: 6000 });
-  }, [orgId, expiresAt, warn]);
+  }, [code, expiresAt, warn]);
+}
+
+/** แถบเหลืองบนสุดของทุกหน้าขณะทดลองใช้ พร้อมปุ่มกลับไปเลือกบทบาทอื่น */
+export function TrialBanner() {
+  const navigate = useNavigate();
+  const { user, key, status, now } = useCurrentTrial();
+  if (status !== "active" || !key?.expiresAt || !user?.role) return null;
+  const { label, warn } = trialRemaining(now, key.expiresAt);
+  return (
+    <div
+      role="status"
+      aria-label={`สิทธิ์ทดลองใช้ ${label}`}
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b px-4 py-2 text-xs sm:text-sm",
+        warn ? "border-red-200 bg-red-50 text-red-800" : "border-amber-200 bg-amber-50 text-amber-800",
+      )}
+    >
+      <span className="flex min-w-0 items-center gap-1.5">
+        <Clock aria-hidden="true" className="h-4 w-4 shrink-0" />
+        <span>
+          ทดลองใช้ในบทบาท <span className="font-semibold">{ROLE_LABEL[user.role]}</span> · {label}
+          <span className="hidden md:inline"> (หมดอายุ {formatThaiDateTime(key.expiresAt)})</span>
+        </span>
+      </span>
+      <button
+        type="button"
+        onClick={() => navigate("/trial/roles")}
+        className="inline-flex items-center gap-1 font-semibold underline-offset-2 hover:underline"
+      >
+        <ArrowLeftRight aria-hidden="true" className="h-3.5 w-3.5" /> เปลี่ยนบทบาท
+      </button>
+    </div>
+  );
 }
 
 /**
- * ตรวจสิทธิ์ทดลองใช้จากจุดกลาง ครอบทุกหน้าในระบบแจ้งซ่อม
- * - บัญชีที่ไม่ผูกองค์กร (Superadmin หรือ session เก่า) ผ่านได้ตามเดิม
- * - ยังไม่เปิดสิทธิ์ / หมดอายุ: ผู้ดูแลระบบหรือผู้บริหารไปหน้ากรอกคีย์ คนอื่นเห็นข้อความให้ติดต่อผู้ดูแล
+ * ตรวจสิทธิ์ทดลองใช้จากจุดกลาง ครอบทุกหน้าในระบบ
+ * - ยังไม่ล็อกอิน → หน้าเข้าสู่ระบบ; พนักงานจริงผ่านได้ (ตรวจบทบาทต่อใน RequireRole)
+ * - ผู้ทดลอง: ยังไม่เลือกบทบาท → หน้าเลือกบทบาท; หมดอายุ/หยุด/ยกเลิก → หน้าแจ้ง
  * - หน้าที่เปิดค้างไว้จะถูกปิดภายใน 1 นาทีหลังหมดอายุ
  */
 export function TrialGate() {
-  const { user, trial, status, now } = useCurrentTrial();
-  const remaining = trial ? trialRemaining(now, trial.expiresAt) : undefined;
-  useExpiryWarning(user?.orgId, trial?.expiresAt, status === "active" && Boolean(remaining?.warn));
+  const { user, key, status, now } = useCurrentTrial();
+  const remaining = key?.expiresAt && status === "active" ? trialRemaining(now, key.expiresAt) : undefined;
+  useExpiryWarning(key?.code, key?.expiresAt, Boolean(remaining?.warn));
 
-  if (status === "none" || status === "active") return <Outlet />;
-
-  if (canActivateTrial(user?.role)) return <Navigate to="/activate" replace />;
-
-  const expired = status === "expired";
+  // ไม่ได้ล็อกอิน (พิมพ์ path ตรง ๆ) → กลับหน้าเข้าสู่ระบบ
+  if (status === "none") return user?.role ? <Outlet /> : <Navigate to="/" replace />;
+  if (status !== "active") return <TrialEndedScreen status={status} />;
+  // ผู้ทดลองเข้า Superadmin ไม่ได้ หรือยังไม่เลือกบทบาท
+  if (!user?.role || user.role === "superadmin") return <Navigate to="/trial/roles" replace />;
   return (
-    <TrialScreen
-      title={expired ? "สิทธิ์ทดลองหมดอายุแล้ว" : "ยังไม่ได้เปิดสิทธิ์ทดลองใช้"}
-      description={
-        <>
-          <p className="flex items-start gap-2">
-            {expired ? (
-              <TimerOff className="h-4 w-4 mt-0.5 shrink-0 text-destructive" />
-            ) : (
-              <Clock className="h-4 w-4 mt-0.5 shrink-0 text-primary" />
-            )}
-            <span>
-              {expired
-                ? `สิทธิ์ทดลองใช้ของ ${orgName(user?.orgId)} หมดอายุเมื่อ ${formatThaiDateTime(trial!.expiresAt)}`
-                : `${orgName(user?.orgId)} ยังไม่ได้เปิดสิทธิ์ทดลองใช้ระบบแจ้งซ่อม`}
-            </span>
-          </p>
-          <p>กรุณาติดต่อผู้ดูแลระบบหรือผู้บริหารขององค์กรเพื่อกรอกคีย์ทดลองใช้ แล้วเข้าสู่ระบบอีกครั้ง</p>
-        </>
-      }
-    />
+    <>
+      <TrialBanner />
+      <Outlet />
+    </>
   );
 }

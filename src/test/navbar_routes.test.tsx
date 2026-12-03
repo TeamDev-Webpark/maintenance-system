@@ -20,6 +20,7 @@ afterEach(() => {
 describe("shared role navbar", () => {
   it("places the Superadmin budget below both card rows and before the charts", () => {
     window.history.replaceState(null, "", "/superadmin/dashboard");
+    sessionStorage.setItem("fixflow_user", JSON.stringify({ role: "superadmin", name: "Superadmin", emp_id: "SA001" }));
     render(<App />);
 
     const dashboard = within(screen.getByRole("main"));
@@ -35,6 +36,7 @@ describe("shared role navbar", () => {
 
   it("toggles the Superadmin sidebar and each navigation group independently", () => {
     window.history.replaceState(null, "", "/superadmin/dashboard");
+    sessionStorage.setItem("fixflow_user", JSON.stringify({ role: "superadmin", name: "Superadmin", emp_id: "SA001" }));
     render(<App />);
 
     const navigation = within(screen.getByRole("navigation", { name: "เมนู Superadmin" }));

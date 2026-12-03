@@ -1,40 +1,49 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { getSessionUser, type OrgId } from "./demoAccounts";
+import { getSessionUser, type Role } from "./demoAccounts";
 
-// สิทธิ์ทดลองใช้ด้วยคีย์ — เก็บใน localStorage สำหรับเดโมเท่านั้น
+// รหัสทดลองใช้ผูกกับอีเมลผู้ทดลอง (คนนอกองค์กร) — เก็บใน localStorage สำหรับเดโมเท่านั้น
 // (ใครก็แก้ localStorage ได้ ระบบจริงต้องตรวจที่ฝั่งเซิร์ฟเวอร์)
 
-export const TRIAL_STORAGE_KEY = "fixflow_trial_v1";
+export const TRIAL_STORAGE_KEY = "fixflow_trial_v2";
 export const TRIAL_WEEKDAYS = 7;
 
-export type TrialKeyStatus = "pending" | "used" | "revoked";
+export type TrialKeyStatus = "pending" | "active" | "paused" | "expired" | "revoked";
+
+export interface TrialLogEntry {
+  at: string;
+  kind: "first-login" | "login" | "role" | "paused" | "resumed" | "extended" | "ended";
+  role?: Role;
+  days?: number;
+}
 
 export interface TrialKey {
   code: string;
-  orgId: OrgId;
-  status: TrialKeyStatus;
+  /** อีเมลผู้ทดลอง (ตัวพิมพ์เล็ก) */
+  email: string;
+  company?: string;
+  /** จำนวนวันทำการที่ใช้ได้ นับจากเข้าครั้งแรก (คงที่ TRIAL_WEEKDAYS = 7) */
+  durationDays: number;
   createdAt: string;
-  usedAt?: string;
-  usedBy?: string;
+  /** เข้าครั้งแรก = เริ่มนับเวลา */
+  activatedAt?: string;
+  expiresAt?: string;
+  /** หยุดชั่วคราว: เวลาที่เหลือถูกเก็บไว้ ไม่ลดระหว่างหยุด */
+  pausedAt?: string;
+  pausedRemainingMs?: number;
   revokedAt?: string;
-}
-
-export interface OrgTrial {
-  orgId: OrgId;
-  keyCode: string;
-  activatedAt: string;
-  expiresAt: string;
-  activatedBy: string;
+  /** Superadmin สั่งสิ้นสุดก่อนกำหนด */
+  endedAt?: string;
+  lastRole?: Role;
+  log: TrialLogEntry[];
 }
 
 export interface TrialState {
-  version: 1;
+  version: 2;
   keys: TrialKey[];
-  orgs: Partial<Record<OrgId, OrgTrial>>;
 }
 
-const EMPTY: TrialState = { version: 1, keys: [], orgs: {} };
+const EMPTY: TrialState = { version: 2, keys: [] };
 
 // ── วันทำการ (เวลาไทย, ไม่มีเวลาออมแสง จึงเลื่อน UTC +7 ได้ตรงๆ) ─────────────
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -73,7 +82,7 @@ export function calculateTrialExpiration(
 function read(): TrialState {
   try {
     const parsed = JSON.parse(localStorage.getItem(TRIAL_STORAGE_KEY) ?? "null");
-    if (parsed && parsed.version === 1 && Array.isArray(parsed.keys) && parsed.orgs) return parsed;
+    if (parsed && parsed.version === 2 && Array.isArray(parsed.keys)) return parsed;
   } catch {
     /* ข้อมูลเสีย ใช้ค่าว่าง */
   }
@@ -120,7 +129,33 @@ function subscribe(l: () => void) {
   };
 }
 
-// ── คีย์ ──────────────────────────────────────────────────────────────────
+/** แก้รหัสเดียว แล้วบันทึก คืนค่ารหัสหลังแก้ (ไม่พบคืน undefined) */
+function update(code: string, fn: (k: TrialKey) => TrialKey | null): TrialKey | undefined {
+  const state = snapshot();
+  const key = state.keys.find((k) => k.code === code);
+  if (!key) return undefined;
+  const next = fn(key);
+  if (!next) return undefined;
+  write({ ...state, keys: state.keys.map((k) => (k.code === code ? next : k)) });
+  return next;
+}
+
+// ── สถานะ ──────────────────────────────────────────────────────────────────
+export function keyStatus(key: TrialKey | undefined, now: number): TrialKeyStatus {
+  if (!key) return "revoked";
+  if (key.revokedAt) return "revoked";
+  if (!key.activatedAt || !key.expiresAt) return "pending";
+  if (key.pausedAt) return "paused";
+  return now >= new Date(key.expiresAt).getTime() ? "expired" : "active";
+}
+
+/** ลบได้: รหัสที่ยกเลิกแล้ว หรือหมดอายุแล้ว */
+export const isKeyDeletable = (key: TrialKey, now: number) => {
+  const s = keyStatus(key, now);
+  return s === "revoked" || s === "expired";
+};
+
+// ── รหัส ──────────────────────────────────────────────────────────────────
 const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // ไม่มี 0/O/1/I
 
 function randomBlock(len: number) {
@@ -130,122 +165,185 @@ function randomBlock(len: number) {
 }
 
 export const normalizeKey = (input: string) => input.toUpperCase().replace(/\s+/g, "");
+export const normalizeEmail = (input: string) => input.trim().toLowerCase();
+export const isValidEmail = (input: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.trim());
 
-export type ActivationError = "not-found" | "other-org" | "revoked" | "used" | "already-active";
+export type IssueError = "invalid-email" | "email-busy";
+export const ISSUE_ERROR_TEXT: Record<IssueError, string> = {
+  "invalid-email": "รูปแบบอีเมลไม่ถูกต้อง",
+  "email-busy": "อีเมลนี้มีรหัสที่ยังใช้งานได้อยู่แล้ว ยกเลิกหรือรอให้หมดอายุก่อน",
+};
 
-export const ACTIVATION_ERROR_TEXT: Record<ActivationError, string> = {
-  "not-found": "ไม่พบคีย์นี้ กรุณาตรวจสอบแล้วลองอีกครั้ง",
-  "other-org": "คีย์นี้ออกให้องค์กรอื่น ใช้กับองค์กรของคุณไม่ได้",
-  revoked: "คีย์นี้ถูกยกเลิกแล้ว กรุณาขอคีย์ใหม่จากผู้ให้บริการ",
-  used: "คีย์นี้ถูกใช้งานแล้ว",
-  "already-active": "องค์กรนี้เปิดสิทธิ์ทดลองใช้แล้ว",
+export type SignInError = "invalid" | "revoked" | "paused" | "expired";
+export const SIGN_IN_ERROR_TEXT: Record<SignInError, string> = {
+  invalid: "อีเมลหรือรหัสทดลองใช้ไม่ถูกต้อง",
+  revoked: "รหัสนี้ถูกยกเลิกแล้ว กรุณาติดต่อผู้ให้บริการเพื่อขอรหัสใหม่",
+  paused: "สิทธิ์ทดลองใช้ถูกหยุดไว้ชั่วคราว กรุณาติดต่อผู้ให้บริการ",
+  expired: "สิทธิ์ทดลองใช้หมดอายุแล้ว กรุณาติดต่อผู้ให้บริการเพื่อขอต่ออายุ",
 };
 
 export const trialStore = {
   getState: snapshot,
   subscribe,
 
-  getOrgTrial(orgId?: OrgId): OrgTrial | undefined {
-    return orgId ? snapshot().orgs[orgId] : undefined;
+  getKey(code?: string): TrialKey | undefined {
+    return code ? snapshot().keys.find((k) => k.code === code) : undefined;
   },
 
-  generateKey(orgId: OrgId, now = new Date()): TrialKey | { error: "already-active" } {
+  /** Superadmin ออกรหัสให้อีเมล — อีเมลเดียวมีรหัสที่ยังใช้งานได้ (รอใช้/กำลังทดลอง/หยุด) ได้ครั้งละหนึ่งรหัส */
+  generateKey(
+    input: { email: string; company?: string },
+    now = new Date(),
+  ): TrialKey | { error: IssueError } {
+    if (!isValidEmail(input.email)) return { error: "invalid-email" };
+    const email = normalizeEmail(input.email);
     const state = snapshot();
-    // ออกคีย์ใหม่ได้เมื่อยังไม่เปิดสิทธิ์ หรือสิทธิ์เดิมหมดอายุแล้ว (ต่ออายุ)
-    if (trialStatus(state.orgs[orgId], now.getTime()) === "active") return { error: "already-active" };
+    const busy = state.keys.some((k) => {
+      if (k.email !== email) return false;
+      const s = keyStatus(k, now.getTime());
+      return s === "pending" || s === "active" || s === "paused";
+    });
+    if (busy) return { error: "email-busy" };
     let code: string;
     do {
       code = `FX-${randomBlock(4)}-${randomBlock(4)}`;
     } while (state.keys.some((k) => k.code === code));
-    const key: TrialKey = { code, orgId, status: "pending", createdAt: now.toISOString() };
+    const key: TrialKey = {
+      code,
+      email,
+      company: input.company?.trim() || undefined,
+      durationDays: TRIAL_WEEKDAYS,
+      createdAt: now.toISOString(),
+      log: [],
+    };
     write({ ...state, keys: [key, ...state.keys] });
     return key;
   },
 
+  /** ผู้ทดลองเข้าด้วยอีเมล + รหัส — เข้าครั้งแรกเริ่มนับเวลา เข้าซ้ำได้จนหมดอายุ */
+  signIn(emailInput: string, codeInput: string, now = new Date()): { ok: true; key: TrialKey } | { ok: false; error: SignInError } {
+    const code = normalizeKey(codeInput);
+    const email = normalizeEmail(emailInput);
+    const key = trialStore.getKey(code);
+    // ไม่บอกว่าผิดที่อีเมลหรือรหัส
+    if (!key || key.email !== email) return { ok: false, error: "invalid" };
+    const status = keyStatus(key, now.getTime());
+    if (status === "revoked" || status === "paused" || status === "expired") return { ok: false, error: status };
+    const at = now.toISOString();
+    const next = update(code, (k) =>
+      status === "pending"
+        ? {
+            ...k,
+            activatedAt: at,
+            expiresAt: calculateTrialExpiration(now, k.durationDays).toISOString(),
+            log: [{ at, kind: "first-login" }, ...k.log],
+          }
+        : { ...k, log: [{ at, kind: "login" }, ...k.log] },
+    )!;
+    return { ok: true, key: next };
+  },
+
+  /** ผู้ทดลองเลือกบทบาท */
+  recordRole(code: string, role: Role, now = new Date()) {
+    update(code, (k) => ({ ...k, lastRole: role, log: [{ at: now.toISOString(), kind: "role", role }, ...k.log] }));
+  },
+
+  /** ยกเลิกรหัสที่ยังไม่ถูกใช้ */
   revokeKey(code: string, now = new Date()): boolean {
-    const state = snapshot();
-    const key = state.keys.find((k) => k.code === code);
-    if (!key || key.status !== "pending") return false;
-    write({
-      ...state,
-      keys: state.keys.map((k) => (k.code === code ? { ...k, status: "revoked", revokedAt: now.toISOString() } : k)),
-    });
-    return true;
+    return Boolean(
+      update(code, (k) => (keyStatus(k, now.getTime()) === "pending" ? { ...k, revokedAt: now.toISOString() } : null)),
+    );
   },
 
-  activate(orgId: OrgId, input: string, activatedBy: string, now = new Date()): { ok: true; trial: OrgTrial } | { ok: false; error: ActivationError } {
-    const state = snapshot();
-    if (trialStatus(state.orgs[orgId], now.getTime()) === "active") return { ok: false, error: "already-active" };
-    const code = normalizeKey(input);
-    const key = state.keys.find((k) => k.code === code);
-    if (!key) return { ok: false, error: "not-found" };
-    if (key.orgId !== orgId) return { ok: false, error: "other-org" };
-    if (key.status === "revoked") return { ok: false, error: "revoked" };
-    if (key.status === "used") return { ok: false, error: "used" };
-
-    const trial: OrgTrial = {
-      orgId,
-      keyCode: code,
-      activatedAt: now.toISOString(),
-      expiresAt: calculateTrialExpiration(now, TRIAL_WEEKDAYS).toISOString(),
-      activatedBy,
-    };
-    write({
-      ...state,
-      keys: state.keys.map((k) => (k.code === code ? { ...k, status: "used", usedAt: trial.activatedAt, usedBy: activatedBy } : k)),
-      orgs: { ...state.orgs, [orgId]: trial },
-    });
-    return { ok: true, trial };
+  /** หยุดชั่วคราว: เก็บเวลาที่เหลือไว้ */
+  pause(code: string, now = new Date()): boolean {
+    return Boolean(
+      update(code, (k) =>
+        keyStatus(k, now.getTime()) === "active"
+          ? {
+              ...k,
+              pausedAt: now.toISOString(),
+              pausedRemainingMs: new Date(k.expiresAt!).getTime() - now.getTime(),
+              log: [{ at: now.toISOString(), kind: "paused" }, ...k.log],
+            }
+          : null,
+      ),
+    );
   },
 
-  /** ลบคีย์ที่ลบได้ตามกฎ (isKeyDeletable) คืนจำนวนที่ลบจริง */
-  deleteKeys(codes: string[]): number {
+  /** เปิดต่อ: ได้เวลาที่เหลือเท่าตอนหยุด */
+  resume(code: string, now = new Date()): boolean {
+    return Boolean(
+      update(code, (k) =>
+        keyStatus(k, now.getTime()) === "paused"
+          ? {
+              ...k,
+              pausedAt: undefined,
+              expiresAt: new Date(now.getTime() + (k.pausedRemainingMs ?? 0)).toISOString(),
+              pausedRemainingMs: undefined,
+              log: [{ at: now.toISOString(), kind: "resumed" }, ...k.log],
+            }
+          : null,
+      ),
+    );
+  },
+
+  /** ขยายเวลา N วันทำการ: ต่อจากวันหมดอายุเดิม หรือจากตอนนี้ถ้าหมดอายุแล้ว (ต่ออายุ) */
+  extend(code: string, days: number, now = new Date()): boolean {
+    return Boolean(
+      update(code, (k) => {
+        const s = keyStatus(k, now.getTime());
+        if (s !== "active" && s !== "expired") return null;
+        const from = s === "active" ? new Date(k.expiresAt!) : now;
+        return {
+          ...k,
+          endedAt: undefined,
+          expiresAt: calculateTrialExpiration(from, days).toISOString(),
+          log: [{ at: now.toISOString(), kind: "extended", days }, ...k.log],
+        };
+      }),
+    );
+  },
+
+  /** สิ้นสุดการทดลองทันที */
+  endNow(code: string, now = new Date()): boolean {
+    return Boolean(
+      update(code, (k) => {
+        const s = keyStatus(k, now.getTime());
+        if (s !== "active" && s !== "paused") return null;
+        return {
+          ...k,
+          pausedAt: undefined,
+          pausedRemainingMs: undefined,
+          expiresAt: now.toISOString(),
+          endedAt: now.toISOString(),
+          log: [{ at: now.toISOString(), kind: "ended" }, ...k.log],
+        };
+      }),
+    );
+  },
+
+  /** ลบรหัสที่ลบได้ (ยกเลิกแล้ว/หมดอายุ) คืนจำนวนที่ลบจริง */
+  deleteKeys(codes: string[], now = new Date()): number {
     const state = snapshot();
     const target = new Set(codes);
-    const keys = state.keys.filter((k) => !(target.has(k.code) && isKeyDeletable(state, k)));
+    const keys = state.keys.filter((k) => !(target.has(k.code) && isKeyDeletable(k, now.getTime())));
     const removed = state.keys.length - keys.length;
     if (removed > 0) write({ ...state, keys });
     return removed;
   },
 
   /** สำหรับทดสอบเดโม: ตั้งให้เหลือเวลาเท่าที่กำหนด (0 = หมดอายุทันที) */
-  setExpiresIn(orgId: OrgId, ms: number, now = new Date()) {
-    const state = snapshot();
-    const trial = state.orgs[orgId];
-    if (!trial) return;
-    const expiresAt = new Date(now.getTime() + ms).toISOString();
-    write({ ...state, orgs: { ...state.orgs, [orgId]: { ...trial, expiresAt } } });
+  setExpiresIn(code: string, ms: number, now = new Date()) {
+    update(code, (k) =>
+      k.activatedAt && !k.pausedAt ? { ...k, expiresAt: new Date(now.getTime() + ms).toISOString() } : null,
+    );
   },
 
-  expireNow(orgId: OrgId, now = new Date()) {
-    trialStore.setExpiresIn(orgId, 0, now);
-  },
-
-  /** สำหรับทดสอบเดโม: ล้างสิทธิ์ขององค์กรให้กลับไปยังไม่เปิดใช้ (ประวัติคีย์ยังอยู่) */
-  resetOrg(orgId: OrgId) {
-    const state = snapshot();
-    const orgs = { ...state.orgs };
-    delete orgs[orgId];
-    write({ ...state, orgs });
+  expireNow(code: string, now = new Date()) {
+    trialStore.setExpiresIn(code, 0, now);
   },
 };
-
-/**
- * ลบได้: คีย์ที่ยกเลิกแล้ว และคีย์ที่ใช้แล้วแต่ไม่ใช่คีย์ที่องค์กรใช้อยู่ตอนนี้ (รอบเก่า)
- * ลบไม่ได้: คีย์ที่รอใช้งาน (ต้องยกเลิกก่อน) และคีย์ที่องค์กรใช้อยู่
- */
-export function isKeyDeletable(state: TrialState, key: TrialKey): boolean {
-  if (key.status === "revoked") return true;
-  if (key.status === "used") return state.orgs[key.orgId]?.keyCode !== key.code;
-  return false;
-}
-
-export type TrialStatus = "none" | "inactive" | "active" | "expired";
-
-export function trialStatus(trial: OrgTrial | undefined, now: number): Exclude<TrialStatus, "none"> {
-  if (!trial) return "inactive";
-  return now >= new Date(trial.expiresAt).getTime() ? "expired" : "active";
-}
 
 export function useTrialState(): TrialState {
   return useSyncExternalStore(subscribe, snapshot, snapshot);
@@ -261,17 +359,16 @@ export function useNow(intervalMs = 60_000): number {
   return now;
 }
 
-/** สถานะทดลองใช้ของผู้ใช้ที่ล็อกอินอยู่ ("none" = บัญชีที่ไม่ผูกองค์กร เช่น Superadmin) */
+export type CurrentTrialStatus = "none" | TrialKeyStatus;
+
+/** สถานะทดลองใช้ของผู้ใช้ที่ล็อกอินอยู่ ("none" = พนักงานจริง ไม่ได้เข้าด้วยรหัสทดลอง) */
 export function useCurrentTrial() {
   const state = useTrialState();
   const now = useNow();
   const user = getSessionUser();
-  if (!user?.orgId || user.role === "superadmin") {
-    return { user, trial: undefined, status: "none" as TrialStatus, now };
-  }
-  const trial = state.orgs[user.orgId];
-  const status = trialStatus(trial, now);
-  return { user, trial, status: status as TrialStatus, now };
+  if (!user?.trial) return { user, key: undefined, status: "none" as CurrentTrialStatus, now };
+  const key = state.keys.find((k) => k.code === user.trial!.code);
+  return { user, key, status: keyStatus(key, now) as CurrentTrialStatus, now };
 }
 
 // ── เวลาที่เหลือ ────────────────────────────────────────────────────────────
@@ -307,6 +404,26 @@ export function trialRemaining(now: number, expiresAtIso: string): TrialRemainin
   return { label: m ? `เหลือ ${h} ชม. ${m} นาที` : `เหลือ ${h} ชม.`, warn: true };
 }
 
+/** ระยะเวลาแบบสั้น เช่น "4 วัน 3 ชม." */
+export function formatDuration(ms: number): string {
+  const totalMin = Math.max(0, Math.round(ms / 60_000));
+  const d = Math.floor(totalMin / (24 * 60));
+  const h = Math.floor((totalMin % (24 * 60)) / 60);
+  const m = totalMin % 60;
+  if (d > 0) return h ? `${d} วัน ${h} ชม.` : `${d} วัน`;
+  if (h > 0) return m ? `${h} ชม. ${m} นาที` : `${h} ชม.`;
+  return `${m} นาที`;
+}
+
+/** ข้อความเวลาที่เหลือของรหัสหนึ่งรหัส ตามสถานะ */
+export function keyRemaining(key: TrialKey, now: number): TrialRemaining {
+  const s = keyStatus(key, now);
+  if (s === "pending") return { label: "ยังไม่เริ่ม", warn: false };
+  if (s === "paused") return { label: `หยุดไว้ (คงเหลือ ${formatDuration(key.pausedRemainingMs ?? 0)})`, warn: false };
+  if (s === "revoked") return { label: "—", warn: false };
+  return trialRemaining(now, key.expiresAt!);
+}
+
 export const TRIAL_EXPIRED_TEXT = "สิทธิ์ทดลองหมดอายุแล้ว";
 
 /**
@@ -315,8 +432,8 @@ export const TRIAL_EXPIRED_TEXT = "สิทธิ์ทดลองหมดอ
  */
 export function ensureWritable(): boolean {
   const user = getSessionUser();
-  if (!user?.orgId || user.role === "superadmin") return true;
-  if (trialStatus(snapshot().orgs[user.orgId], Date.now()) !== "expired") return true;
+  if (!user?.trial) return true;
+  if (keyStatus(trialStore.getKey(user.trial.code), Date.now()) === "active") return true;
   toast.error(`${TRIAL_EXPIRED_TEXT} ไม่สามารถบันทึกได้`);
   return false;
 }

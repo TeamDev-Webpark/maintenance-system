@@ -6,13 +6,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
-import { DatePicker } from "@/components/ui/date-picker";
-import { TimePicker } from "@/components/ui/time-picker";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PriorityBadge } from "@/components/PriorityBadge";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
   Priority,
+  PRIORITY_LABEL,
   RequestAttachment,
   RequestDetails,
   timeAgo,
@@ -21,28 +20,33 @@ import {
 import { requestStore, useRequests } from "@/lib/requestStore";
 import { ensureWritable } from "@/lib/trialStore";
 import {
-  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
   Bell,
   Camera,
+  Check,
   ClipboardList,
-  Clock3,
-  Factory,
+  DoorOpen,
   FileText,
+  FlaskConical,
   Gauge,
   ImagePlus,
   History,
+  Info,
+  Keyboard,
+  Lightbulb,
   PencilLine,
   MapPin,
   Paperclip,
+  QrCode,
+  Search,
   ShieldAlert,
   SlidersHorizontal,
   Send,
-  TriangleAlert,
   Waves,
   Wrench,
   X,
   Zap,
-  ZoomIn,
 } from "lucide-react";
 import jsQR from "jsqr";
 import { toast } from "sonner";
@@ -57,6 +61,88 @@ const CATEGORIES: { value: WorkRequest["category"]; label: string; icon: typeof 
 ];
 
 const PRIORITIES: Priority[] = ["critical", "high", "medium", "low"];
+
+const PRIORITY_HINT: Record<Priority, string> = {
+  critical: "ไลน์หยุดผลิต / ไม่ปลอดภัย",
+  high: "กระทบงานหลัก ต้องรีบซ่อม",
+  medium: "ยังทำงานได้ แต่ประสิทธิภาพลดลง",
+  low: "รอจัดคิวได้",
+};
+
+const PRIORITY_ACTIVE: Record<Priority, string> = {
+  critical: "border-2 border-red-600 bg-red-50 ring-4 ring-red-100",
+  high: "border-2 border-orange-600 bg-orange-50 ring-4 ring-orange-100",
+  medium: "border-2 border-blue-600 bg-blue-50 ring-4 ring-blue-100",
+  low: "border-2 border-slate-500 bg-slate-50 ring-4 ring-slate-100",
+};
+
+const PRIORITY_HOVER: Record<Priority, string> = {
+  critical: "hover:border-red-400",
+  high: "hover:border-orange-400",
+  medium: "hover:border-blue-400",
+  low: "hover:border-slate-400",
+};
+
+const SYMPTOM_OPTIONS: { value: RequestDetails["issue_symptom"]; label: string }[] = [
+  { value: "not-working", label: "ไม่ทำงาน" },
+  { value: "noise", label: "เสียงดังผิดปกติ" },
+  { value: "vibration", label: "สั่นผิดปกติ" },
+  { value: "error", label: "ขึ้น Error / ไฟเตือน" },
+  { value: "other", label: "อื่น ๆ" },
+];
+
+const FREQUENCY_OPTIONS: { value: RequestDetails["issue_frequency"]; label: string }[] = [
+  { value: "first-time", label: "เกิดครั้งแรก" },
+  { value: "repeated", label: "เกิดซ้ำ" },
+  { value: "always", label: "เกิดตลอด" },
+];
+
+const OPERABILITY_OPTIONS: { value: RequestDetails["machine_operability"]; label: string }[] = [
+  { value: "running", label: "ยังทำงานปกติ" },
+  { value: "degraded", label: "ทำงานได้แต่ผิดปกติ" },
+  { value: "stopped", label: "หยุดทำงาน" },
+];
+
+const OPERABILITY_DOT: Record<RequestDetails["machine_operability"], string> = {
+  running: "bg-emerald-500",
+  degraded: "bg-orange-500",
+  stopped: "bg-red-600",
+};
+
+const ACCESS_WINDOW_PRESETS = ["เข้าได้ตลอดเวลา", "08:00-17:00", "08:00-12:00", "13:00-17:00"];
+
+type WizardStep = 1 | 2 | 3 | 4;
+
+/** Shared by the page body and the sticky action bar so the buttons line up with the form column. */
+const WIZARD_GRID =
+  "w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 lg:grid lg:gap-8 lg:grid-cols-[230px_minmax(0,1fr)] xl:grid-cols-[250px_minmax(0,1fr)_320px]";
+
+const STEP_TIPS: Record<WizardStep, string[]> = {
+  1: [
+    "QR มักติดอยู่ที่แผงควบคุมหรือป้ายชื่อเครื่อง",
+    "ถ้า QR เลือนหรือขาด ให้พิมพ์รหัสจากป้ายทรัพย์สินแทน",
+    "ไม่พบเครื่องในระบบ? กรอกข้อมูลเครื่องเองได้",
+  ],
+  2: [
+    "ถ่ายรูปจุดที่เสียและหน้าจอ/ไฟเตือน ช่วยให้ช่างเตรียมอะไหล่ได้ถูก",
+    "บอกว่าอาการเกิดตอนไหน และลองแก้อะไรไปแล้วบ้าง",
+    "เลือกระดับสูงสุดเฉพาะเมื่อไลน์หยุดหรือไม่ปลอดภัย เพื่อให้งานด่วนจริงได้คิวก่อน",
+  ],
+  3: [
+    "ระบุช่วงเวลาที่มีคนอยู่หน้างาน ช่างจะได้ไม่เสียเที่ยว",
+    "แจ้งข้อกำหนดพิเศษ เช่น PPE หรือห้องคลีนรูม ในหมายเหตุ",
+  ],
+  4: [
+    "ตรวจรหัสเครื่องให้ตรงกับป้ายที่ตัวเครื่อง",
+    "หลังส่ง ติดตามสถานะได้จากไอคอนประวัติที่แถบด้านบน",
+  ],
+};
+
+const isImageAttachment = (attachment: RequestAttachment) =>
+  attachment.mime_type?.startsWith("image/") ||
+  attachment.url.startsWith("data:image") ||
+  /\.(jpe?g|png|webp|gif|svg|bmp)$/i.test(attachment.name || "") ||
+  /\.(jpe?g|png|webp|gif|svg|bmp)/i.test(attachment.url);
 
 const REQUESTER_NAME = "นภดล ฝ่ายผลิต";
 
@@ -177,7 +263,7 @@ const RequestForm = () => {
   const [issueDescription, setIssueDescription] = useState("");
   const [symptom, setSymptom] = useState<SymptomType>("other");
   const [frequency, setFrequency] = useState<FrequencyType>("first-time");
-  const [operability, setOperability] = useState<OperabilityType>("operable");
+  const [operability, setOperability] = useState<OperabilityType>("running");
   const [additionalNote, setAdditionalNote] = useState("");
   const [priority, setPriority] = useState<Priority | "">("");
   const [category, setCategory] = useState<WorkRequest["category"] | "">("");
@@ -186,6 +272,10 @@ const RequestForm = () => {
   const [attachments, setAttachments] = useState<RequestAttachment[]>([]);
   const [previewImage, setPreviewImage] = useState<{ url: string; name: string } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [step, setStep] = useState<WizardStep>(1);
+  const [showErrors, setShowErrors] = useState(false);
+  const [codeInputOpen, setCodeInputOpen] = useState(false);
+  const [submitted, setSubmitted] = useState<WorkRequest | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState("");
@@ -276,13 +366,16 @@ const RequestForm = () => {
     setIssueDescription("");
     setSymptom("other");
     setFrequency("first-time");
-    setOperability("operable");
+    setOperability("running");
     setAdditionalNote("");
     setPriority("");
     setCategory("");
     setQrManualInput("");
     setManualEntry(false);
     setAttachments([]);
+    setStep(1);
+    setShowErrors(false);
+    setCodeInputOpen(false);
     if (photoInputRef.current) {
       photoInputRef.current.value = "";
     }
@@ -304,7 +397,7 @@ const RequestForm = () => {
     setIssueDescription("");
     setSymptom("other");
     setFrequency("first-time");
-    setOperability("operable");
+    setOperability("running");
     setAdditionalNote("");
     setPriority("");
     setCategory("");
@@ -392,6 +485,10 @@ const RequestForm = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (step < 4) {
+      goNext();
+      return;
+    }
     if (!ensureWritable()) return;
     if (
       !assetId.trim() ||
@@ -410,6 +507,7 @@ const RequestForm = () => {
       return;
     }
 
+    const now = new Date();
     const location = `${locationBuilding} / ${locationFloor} / ${locationLine}`;
     const details: RequestDetails = {
       asset_id: assetId.trim(),
@@ -422,8 +520,8 @@ const RequestForm = () => {
       access_required: accessRequired,
       access_time_window: accessTimeWindow.trim(),
       job_type: category,
-      reported_date_from_qr: reportedDateFromQr,
-      reported_time_from_qr: reportedTimeFromQr,
+      reported_date_from_qr: reportedDateFromQr || now.toISOString().slice(0, 10),
+      reported_time_from_qr: reportedTimeFromQr || now.toTimeString().slice(0, 5),
       issue_message: issueMessage.trim(),
       issue_symptom: symptom,
       issue_frequency: frequency,
@@ -450,6 +548,8 @@ const RequestForm = () => {
       description: "งานถูกส่งเข้ากระดานช่างเรียบร้อยแล้ว",
     });
     reset();
+    setSubmitted(created);
+    window.scrollTo({ top: 0 });
   };
 
   const applyScanResult = (qrValue: string) => {
@@ -681,8 +781,133 @@ const RequestForm = () => {
     };
   }, []);
 
+  const STEPS: { n: WizardStep; title: string; hint: string }[] = [
+    { n: 1, title: "เครื่องจักร", hint: "สแกน QR" },
+    { n: 2, title: "อาการเสีย", hint: "ปัญหาและความเร่งด่วน" },
+    { n: 3, title: "การเข้าพื้นที่", hint: "เวลาและข้อจำกัด" },
+    { n: 4, title: "ตรวจสอบและส่ง", hint: "ยืนยันข้อมูล" },
+  ];
+
+  const machineFields: Array<{
+    id: string;
+    label: string;
+    value: string;
+    set: (v: string) => void;
+    placeholder: string;
+  }> = [
+    { id: "asset_id", label: "รหัสทรัพย์สิน", value: assetId, set: setAssetId, placeholder: "เช่น MCH-PR-2041" },
+    { id: "asset_type", label: "ประเภทเครื่อง", value: assetType, set: setAssetType, placeholder: "เช่น Hydraulic Press" },
+    { id: "machine_number", label: "เลขเครื่อง", value: machineNumber, set: setMachineNumber, placeholder: "เช่น HP-2041" },
+    { id: "machine_zone", label: "โซน", value: machineZone, set: setMachineZone, placeholder: "เช่น ZONE-B2" },
+    { id: "building", label: "อาคาร", value: locationBuilding, set: setLocationBuilding, placeholder: "เช่น อาคาร B" },
+    { id: "floor", label: "ชั้น", value: locationFloor, set: setLocationFloor, placeholder: "เช่น ชั้น 2" },
+    { id: "line", label: "ไลน์ผลิต", value: locationLine, set: setLocationLine, placeholder: "เช่น Line 3" },
+  ];
+
+  const machineComplete = machineFields.every((f) => f.value.trim());
+  const step2Errors = {
+    category: !category,
+    issueMessage: !issueMessage.trim(),
+    issueDescription: !issueDescription.trim(),
+    priority: !priority,
+  };
+  const step2Complete = !Object.values(step2Errors).some(Boolean);
+
+  const stepSummary = (n: WizardStep) => {
+    if (n === 1) return assetId ? assetId : "สแกน QR";
+    if (n === 2) return priority ? PRIORITY_LABEL[priority] : "ปัญหาและความเร่งด่วน";
+    if (n === 3) return accessRequired ? "ต้องขออนุญาต" : "เข้าได้ทันที";
+    return "ยืนยันข้อมูล";
+  };
+
+  const goToStep = (n: WizardStep) => {
+    setStep(n);
+    setShowErrors(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const goNext = () => {
+    if (step === 1 && !machineComplete) {
+      setShowErrors(true);
+      toast.error(manualEntry ? "กรุณากรอกข้อมูลเครื่องจักรให้ครบทุกช่อง" : "กรุณาสแกน QR หรือกรอกข้อมูลเครื่องจักรก่อน");
+      return;
+    }
+    if (step === 2 && !step2Complete) {
+      setShowErrors(true);
+      toast.error("กรุณากรอกข้อมูลที่มีเครื่องหมาย * ให้ครบ");
+      return;
+    }
+    if (step < 4) goToStep((step + 1) as WizardStep);
+  };
+
+  // A step can be opened once every step before it is complete, so filled-in data can be browsed back and forth.
+  const canReachStep = (n: WizardStep) =>
+    n === 1 || (machineComplete && (n === 2 || step2Complete));
+
+  /** Dev-only: fills all four steps with sample data for clicking through the flow. */
+  const fillTestData = () => {
+    const asset = QR_ASSET_CATALOG[0];
+    setQrManualInput(asset.qr_code);
+    setManualEntry(false);
+    setCodeInputOpen(false);
+    setAssetId(asset.asset_id);
+    setAssetType(asset.asset_type);
+    setMachineNumber(asset.machine_number);
+    setMachineZone(asset.machine_zone);
+    setLocationBuilding(asset.location_building);
+    setLocationFloor(asset.location_floor);
+    setLocationLine(asset.location_line);
+    setReportedDateFromQr(asset.reported_date_from_qr);
+    setReportedTimeFromQr(asset.reported_time_from_qr);
+    setCategory("pneumatic-hydraulic");
+    setSymptom("noise");
+    setFrequency("repeated");
+    setOperability("degraded");
+    setPriority("high");
+    setIssueMessage("เครื่องอัดมีเสียงกระแทกและแรงอัดตก");
+    setIssueDescription(
+      "มีเสียงกระแทกดังจากชุดไฮดรอลิกทุกครั้งที่กดลง แรงอัดไม่ถึงค่าที่ตั้งไว้ เกิดซ้ำตั้งแต่เช้า ลองรีสตาร์ทแล้วอาการยังอยู่",
+    );
+    setAccessRequired(true);
+    setAccessTimeWindow("08:00-12:00");
+    setAdditionalNote("[ข้อมูลทดสอบ] ต้องสวม PPE · ติดต่อหัวหน้ากะก่อนเข้า");
+    setShowErrors(false);
+    toast.info("กรอกข้อมูลทดสอบครบ 4 ขั้นตอนแล้ว", {
+      description: "กดขั้นตอนด้านซ้ายหรือปุ่มถัดไปเพื่อดูแต่ละขั้น",
+    });
+  };
+
+  const renderStepCircle = (s: { n: WizardStep; title: string }) => {
+    const done = s.n < step;
+    const current = s.n === step;
+    const reachable = !current && canReachStep(s.n);
+    return (
+      <button
+        type="button"
+        disabled={!reachable}
+        onClick={() => goToStep(s.n)}
+        aria-current={current ? "step" : undefined}
+        aria-label={`ขั้นตอนที่ ${s.n} ${s.title}${done ? " (เสร็จแล้ว แก้ไขได้)" : reachable ? " (ไปขั้นนี้ได้)" : ""}`}
+        className={cn(
+          "relative h-9 w-9 shrink-0 rounded-full grid place-items-center text-sm font-bold transition-colors disabled:cursor-default",
+          done && "bg-success text-success-foreground hover:opacity-90",
+          current && "bg-primary text-primary-foreground ring-4 ring-primary/15",
+          !done && !current && "bg-card border-2 border-input text-muted-foreground",
+          !done && reachable && "border-primary/50 text-primary hover:bg-primary/10",
+        )}
+      >
+        {done ? <Check className="h-4 w-4" strokeWidth={3} /> : s.n}
+      </button>
+    );
+  };
+
+  const symptomLabel = SYMPTOM_OPTIONS.find((o) => o.value === symptom)?.label ?? "-";
+  const frequencyLabel = FREQUENCY_OPTIONS.find((o) => o.value === frequency)?.label ?? "-";
+  const operabilityLabel = OPERABILITY_OPTIONS.find((o) => o.value === operability)?.label ?? "-";
+  const categoryLabel = CATEGORIES.find((c) => c.value === category)?.label ?? "-";
+
   return (
-    <div className="min-h-screen bg-background pb-16 ">
+    <div className="min-h-screen bg-background flex flex-col">
       {/* Top bar */}
       <AppNavbar
         role="requester"
@@ -729,501 +954,873 @@ const RequestForm = () => {
         }
       />
 
-      <main className="w-full px-4 sm:px-6 lg:px-8 pt-6 grid  gap-0">
-        {/* Form */}
-        <Card className="p-5 sm:p-6 bg-gradient-card shadow-card animate-slide-up">
-          <header className="flex items-center gap-2 mb-5 pb-4 border-b">
-            <AlertCircle className="h-5 w-5 text-secondary" />
-            <div>
-              <h2 className="font-semibold">แจ้งปัญหา / คำขอซ่อมใหม่</h2>
-              <p className="text-xs text-muted-foreground">
-                ระบุข้อมูลให้ละเอียดเพื่อให้ช่างประเมินและรับงานได้รวดเร็ว
+      {submitted ? (
+        <main className="flex-1 w-full max-w-xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+          <Card className="p-6 sm:p-10 shadow-card flex flex-col items-center text-center gap-5 animate-slide-up">
+            <div className="h-20 w-20 rounded-full bg-success/10 grid place-items-center">
+              <div className="h-14 w-14 rounded-full bg-success text-success-foreground grid place-items-center">
+                <Check className="h-8 w-8" strokeWidth={2.5} />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <h1 className="text-2xl font-semibold">ส่งใบแจ้งซ่อมเรียบร้อย</h1>
+              <p className="text-muted-foreground">
+                งานถูกส่งเข้ากระดานช่างแล้ว คุณจะได้รับการแจ้งเตือนเมื่อมีความคืบหน้า
               </p>
             </div>
-          </header>
-
-          <form onSubmit={handleSubmit} className="space-y-5">
-            {/* QR scan / auto-fill */}
-            <div className="space-y-2">
-              <Label className="text-xs uppercase tracking-wider">กรอกรหัส QR เพื่อค้นหาอัตโนมัติ</Label>
-              <div className="space-y-2">
-                <Input
-                  value={qrManualInput}
-                  onChange={(e) => setQrManualInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && filteredQrAssets[0]) {
-                      e.preventDefault();
-                      applyScanResult(filteredQrAssets[0].qr_code);
-                    }
-                  }}
-                  placeholder="กรอกรหัส QR เอง เช่น QR://MCH-PR-2041"
-                />
-                {filteredQrAssets.length > 0 && (
-                  <div className="rounded-md border border-border divide-y bg-card">
-                    {filteredQrAssets.map((asset) => (
-                      <button
-                        key={asset.qr_code}
-                        type="button"
-                        onClick={() => applyScanResult(asset.qr_code)}
-                        className="w-full px-3 py-2 text-left hover:bg-muted/70 transition-colors"
-                      >
-                        <div className="text-xs font-mono text-muted-foreground">{asset.qr_code}</div>
-                        <div className="text-sm font-medium">{asset.asset_id} · {asset.asset_type}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {asset.location_building} / {asset.location_floor} / {asset.location_line}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-2 w-full">
-                <input
-                  ref={qrImageInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => void handlePickQrImage(e.target.files)}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={imageScanLoading}
-                  onClick={() => qrImageInputRef.current?.click()}
-                  className="w-full justify-center text-xs sm:text-sm h-9 px-2 sm:px-3 font-normal"
-                >
-                  <ImagePlus className="h-4 w-4 mr-1.5 shrink-0" />
-                  <span className="truncate">{imageScanLoading ? "กำลังสแกนรูป..." : "เลือกรูปสแกน QR"}</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void openCameraScanner()}
-                  className="w-full justify-center text-xs sm:text-sm h-9 px-2 sm:px-3 font-normal"
-                >
-                  <Camera className="h-4 w-4 mr-1.5 shrink-0" />
-                  <span className="truncate">เปิดกล้องสแกน QR</span>
-                </Button>
-              </div>
-              <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
-                <span className="text-xs text-muted-foreground">ไม่สะดวกสแกน? เปิดโหมดกรอกข้อมูลเครื่องจักรเอง</span>
-                <Button
-                  type="button"
-                  variant={manualEntry ? "default" : "outline"}
-                  size="sm"
-                  className="shrink-0"
-                  onClick={() => setManualEntry((prev) => !prev)}
-                >
-                  <PencilLine className="h-4 w-4 mr-1" />
-                  {manualEntry ? "ปิดกรอกเอง" : "กรอกเอง"}
-                </Button>
-              </div>
+            <div className="rounded-xl bg-muted px-7 py-3.5">
+              <div className="text-xs text-muted-foreground">เลขที่ใบแจ้งซ่อม</div>
+              <div className="text-2xl font-semibold tracking-wide font-mono">{submitted.request_id}</div>
             </div>
-
-            {/* Machine identity */}
-            <div className="grid sm:grid-cols-3 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="asset_id" className="text-xs">
-                  รหัสทรัพย์สิน (Fixed / Auto จาก QR)
-                </Label>
-                <Input
-                  id="asset_id"
-                  value={assetId}
-                  disabled={!manualEntry}
-                  onChange={(e) => setAssetId(e.target.value)}
-                  placeholder="รหัสทรัพย์สิน"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="asset_type" className="text-xs">
-                  ประเภทเครื่อง (Auto จาก QR)
-                </Label>
-                <Input
-                  id="asset_type"
-                  value={assetType}
-                  disabled={!manualEntry}
-                  onChange={(e) => setAssetType(e.target.value)}
-                  placeholder="ประเภทเครื่องจักร"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="machine_number" className="text-xs">
-                  เลขเครื่อง (Auto จาก QR)
-                </Label>
-                <Input
-                  id="machine_number"
-                  value={machineNumber}
-                  disabled={!manualEntry}
-                  onChange={(e) => setMachineNumber(e.target.value)}
-                  placeholder="เลขเครื่อง"
-                />
-              </div>
+            <div className="text-sm text-muted-foreground">
+              {submitted.asset_name} · <PriorityBadge priority={submitted.priority} className="align-middle text-[10px] px-1.5 py-0.5" />
             </div>
-
-            <div className="grid sm:grid-cols-4 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="machine_zone" className="text-xs">
-                  โซนเครื่อง (Auto จาก QR)
-                </Label>
-                <Input
-                  id="machine_zone"
-                  value={machineZone}
-                  disabled={!manualEntry}
-                  onChange={(e) => setMachineZone(e.target.value)}
-                  placeholder="Zone"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="building" className="text-xs">
-                  อาคาร
-                </Label>
-                <Input
-                  id="building"
-                  value={locationBuilding}
-                  disabled={!manualEntry}
-                  onChange={(e) => setLocationBuilding(e.target.value)}
-                  placeholder="อาคาร"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="floor" className="text-xs">
-                  ชั้น
-                </Label>
-                <Input
-                  id="floor"
-                  value={locationFloor}
-                  disabled={!manualEntry}
-                  onChange={(e) => setLocationFloor(e.target.value)}
-                  placeholder="ชั้น"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="line" className="text-xs">
-                  ไลน์ผลิต
-                </Label>
-                <Input
-                  id="line"
-                  value={locationLine}
-                  disabled={!manualEntry}
-                  onChange={(e) => setLocationLine(e.target.value)}
-                  placeholder="Line"
-                />
-              </div>
+            <div className="flex flex-col sm:flex-row gap-3 w-full pt-2">
+              <Button type="button" size="lg" className="flex-1 h-12 text-base" onClick={() => setHistoryOpen(true)}>
+                <ClipboardList className="h-4 w-4" />
+                ดูรายการที่ฉันแจ้ง
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="flex-1 h-12 text-base"
+                onClick={() => {
+                  setSubmitted(null);
+                  goToStep(1);
+                }}
+              >
+                แจ้งซ่อมรายการใหม่
+              </Button>
             </div>
-
-            <div className="grid sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs">ข้อจำกัดการเข้าพื้นที่</Label>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    type="button"
-                    variant={accessRequired ? "default" : "outline"}
-                    onClick={() => setAccessRequired(true)}
-                  >
-                    <ShieldAlert className="h-4 w-4 mr-1" /> ต้องขออนุญาต
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={!accessRequired ? "default" : "outline"}
-                    onClick={() => setAccessRequired(false)}
-                  >
-                    เข้าพื้นที่ได้
-                  </Button>
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="access_time" className="text-xs">เวลาเข้าได้</Label>
-                <Input
-                  id="access_time"
-                  value={accessTimeWindow}
-                  onChange={(e) => setAccessTimeWindow(e.target.value)}
-                  placeholder="เช่น 08:00-17:00"
-                />
-              </div>
-            </div>
-
-            <div className="grid sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="report_date" className="text-xs">วันที่แจ้งซ่อม (Auto จาก QR)</Label>
-                <DatePicker
-                  id="report_date"
-                  value={reportedDateFromQr}
-                  onChange={setReportedDateFromQr}
-                  disabled={!manualEntry}
-                  placeholder="เลือกวันที่แจ้งซ่อม"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="report_time" className="text-xs">เวลาแจ้งซ่อม (Auto จาก QR)</Label>
-                <TimePicker
-                  id="report_time"
-                  value={reportedTimeFromQr}
-                  onChange={setReportedTimeFromQr}
-                  disabled={!manualEntry}
-                  placeholder="เลือกเวลาแจ้งซ่อม"
-                />
-              </div>
-            </div>
-
-            <div className="grid sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="reporter" className="text-xs">ชื่อผู้แจ้ง (Auto จาก Login)</Label>
-                <Input id="reporter" value={currentUserName} disabled />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="department" className="text-xs">หน่วยงาน (Auto จาก Login)</Label>
-                <Input id="department" value={currentDepartment} disabled />
-              </div>
-            </div>
-
-            {/* Job type */}
-            <div className="space-y-2">
-              <Label className="text-xs uppercase tracking-wider">
-                ประเภทงานซ่อม (job_type) <span className="text-destructive">*</span>
-              </Label>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                {CATEGORIES.map((c) => {
-                  const Icon = c.icon;
-                  const active = category === c.value;
+          </Card>
+        </main>
+      ) : (
+        <form onSubmit={handleSubmit} className="flex-1 flex flex-col" noValidate>
+          <div className={cn(WIZARD_GRID, "flex-1 pt-6 pb-8 lg:items-start")}>
+          {/* Left: vertical stepper (desktop) */}
+          <aside className="hidden lg:block sticky top-24">
+            <nav aria-label="ขั้นตอนการแจ้งซ่อม" className="rounded-2xl border bg-card shadow-card p-5">
+              <div className="text-xs font-bold tracking-wider text-muted-foreground mb-4">ขั้นตอนการแจ้งซ่อม</div>
+              <ol>
+                {STEPS.map((s, i) => {
+                  const done = s.n < step;
+                  const current = s.n === step;
                   return (
-                    <button
-                      key={c.value}
-                      type="button"
-                      onClick={() => setCategory(c.value)}
-                      className={`p-3 rounded-md border-2 flex flex-col items-center gap-1.5 transition-all ${
-                        active
-                          ? "border-primary bg-primary/5 shadow-card"
-                          : "border-border hover:border-primary/40"
-                      }`}
-                    >
-                      <Icon
-                        className={`h-5 w-5 ${
-                          active ? "text-primary" : "text-muted-foreground"
-                        }`}
-                      />
-                      <span className="text-xs font-medium">{c.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="issue_message" className="text-xs">
-                ข้อความแจ้งซ่อม <span className="text-destructive">*</span>
-              </Label>
-              <Input
-                id="issue_message"
-                value={issueMessage}
-                onChange={(e) => setIssueMessage(e.target.value)}
-                placeholder="สรุปข้อความแจ้งซ่อมแบบสั้น"
-              />
-            </div>
-
-            {/* Issue */}
-            <div className="space-y-1.5">
-              <Label htmlFor="issue" className="text-xs">
-                อาการเบื้องต้น / ปัญหาที่พบ (issue_description) <span className="text-destructive">*</span>
-              </Label>
-              <Textarea
-                id="issue"
-                rows={4}
-                value={issueDescription}
-                onChange={(e) => setIssueDescription(e.target.value)}
-                placeholder="อธิบายอาการที่พบ เช่น เสียง กลิ่น พฤติกรรมผิดปกติ ช่วงเวลาที่เกิด ฯลฯ"
-              />
-            </div>
-
-            <div className="grid sm:grid-cols-3 gap-3">
-              <OptionGroup
-                title="อาการ/ลักษณะปัญหา"
-                icon={<TriangleAlert className="h-4 w-4" />}
-                options={[
-                  { value: "not-working", label: "ไม่ทำงาน" },
-                  { value: "noise", label: "เสียงดัง" },
-                  { value: "vibration", label: "สั่น" },
-                  { value: "error", label: "Error" },
-                  { value: "other", label: "อื่น ๆ" },
-                ]}
-                value={symptom}
-                onChange={(v) => setSymptom(v as SymptomType)}
-              />
-              <OptionGroup
-                title="ความถี่ของปัญหา"
-                icon={<Gauge className="h-4 w-4" />}
-                options={[
-                  { value: "first-time", label: "เกิดครั้งแรก" },
-                  { value: "repeated", label: "เกิดซ้ำ" },
-                  { value: "always", label: "เกิดตลอด" },
-                ]}
-                value={frequency}
-                onChange={(v) => setFrequency(v as FrequencyType)}
-              />
-              <OptionGroup
-                title="เครื่องยังใช้งานได้หรือไม่"
-                icon={<Factory className="h-4 w-4" />}
-                options={[
-                  { value: "operable", label: "ใช้งานได้" },
-                  { value: "inoperable", label: "ใช้งานไม่ได้" },
-                ]}
-                value={operability}
-                onChange={(v) => setOperability(v as OperabilityType)}
-              />
-            </div>
-
-            {/* Priority */}
-            <div className="space-y-2">
-              <Label className="text-xs uppercase tracking-wider">
-                ระดับความสำคัญ (priority) <span className="text-destructive">*</span>
-              </Label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {PRIORITIES.map((p) => {
-                  const active = priority === p;
-                  return (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setPriority(p)}
-                      className={`p-3 rounded-md border-2 text-left transition-all ${
-                        active
-                          ? `border-priority-${p} bg-priority-${p}/5 shadow-card`
-                          : "border-border hover:border-foreground/20"
-                      }`}
-                    >
-                      <PriorityBadge priority={p} />
-                      <div className="text-[11px] text-muted-foreground mt-1.5 leading-tight">
-                        {p === "critical" && "หยุดผลิต / ไม่ปลอดภัย"}
-                        {p === "high" && "กระทบงานหลัก เร่งด่วน"}
-                        {p === "medium" && "เสื่อมประสิทธิภาพ"}
-                        {p === "low" && "รอจัดคิวได้"}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="additional_note" className="text-xs">หมายเหตุอื่นๆ</Label>
-              <Textarea
-                id="additional_note"
-                rows={2}
-                value={additionalNote}
-                onChange={(e) => setAdditionalNote(e.target.value)}
-                placeholder="หมายเหตุเพิ่มเติม เช่น ข้อควรระวัง/ผู้ประสานงาน"
-              />
-            </div>
-
-            {/* Photo attachments */}
-            <div className="space-y-3 p-3 rounded-md border-2 border-dashed border-border">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Camera className="h-4 w-4" />
-                  แนบรูป/เอกสาร (รูปก่อนซ่อม, เอกสาร, ใบแจ้งอื่น)
-                </div>
-                <>
-                  <input
-                    ref={photoInputRef}
-                    type="file"
-                    accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
-                    multiple
-                    className="hidden"
-                    onChange={(e) => handlePickPhotos(e.target.files)}
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => photoInputRef.current?.click()}
-                  >
-                    <ImagePlus className="h-4 w-4 mr-1" />
-                    เลือกรูป
-                  </Button>
-                </>
-              </div>
-
-              {attachments.length > 0 && (
-                <div
-                  className={cn(
-                    "flex flex-wrap items-center gap-3 p-3 rounded-lg border border-border/70 bg-muted/20 min-h-[140px]",
-                    attachments.length === 1 ? "justify-center" : "justify-start"
-                  )}
-                >
-                  {attachments.map((attachment) => {
-                    const isImg =
-                      attachment.mime_type?.startsWith("image/") ||
-                      attachment.url.startsWith("data:image") ||
-                      /\.(jpe?g|png|webp|gif|svg|bmp)$/i.test(attachment.name || "") ||
-                      /\.(jpe?g|png|webp|gif|svg|bmp)/i.test(attachment.url);
-
-                    return (
-                      <div
-                        key={attachment.attachment_id}
-                        className="relative rounded-lg overflow-hidden border border-border bg-card shadow-sm p-1.5 flex flex-col items-center justify-center w-32 h-32 sm:w-40 sm:h-40 group cursor-pointer hover:border-primary/60 hover:shadow-md transition-all"
-                        onClick={() => {
-                          if (isImg) {
-                            setPreviewImage({ url: attachment.url, name: attachment.name });
-                          } else {
-                            window.open(attachment.url, "_blank");
-                          }
-                        }}
-                        title="คลิกเพื่อดูรูปภาพขนาดใหญ่"
-                      >
-                        {isImg ? (
-                          <>
-                            <img
-                              src={attachment.url}
-                              alt={attachment.name}
-                              className="max-h-full max-w-full object-contain rounded pointer-events-none select-none"
-                            />
-                            <div className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none rounded-lg">
-                              <div className="bg-black/60 text-white rounded-full p-2 backdrop-blur-sm shadow-sm flex items-center gap-1 text-xs">
-                                <ZoomIn className="h-4 w-4" />
-                              </div>
-                            </div>
-                          </>
-                        ) : (
-                          <div className="h-full w-full grid place-items-center bg-muted/40 px-2 text-center">
-                            <div className="text-[11px] text-muted-foreground">
-                              <FileText className="h-5 w-5 mx-auto mb-1 text-primary" />
-                              <span className="line-clamp-2">{attachment.name}</span>
-                            </div>
-                          </div>
-                        )}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeAttachment(attachment.attachment_id);
-                          }}
-                          className="absolute top-1.5 right-1.5 rounded-full bg-destructive/90 hover:bg-destructive text-destructive-foreground p-1 text-xs opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shadow-sm z-10"
-                          title="ลบ"
-                          aria-label="ลบ"
+                    <li key={s.n} className="relative flex gap-3 pb-7 last:pb-0">
+                      {i < STEPS.length - 1 && (
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "absolute left-[17px] top-11 bottom-1.5 w-[3px] rounded-full",
+                            done ? "bg-success" : "bg-border",
+                          )}
+                        />
+                      )}
+                      {renderStepCircle(s)}
+                      <div className="min-w-0 pt-1">
+                        <div
+                          className={cn(
+                            "font-semibold leading-tight",
+                            current ? "text-primary" : done ? "text-foreground" : "text-muted-foreground",
+                          )}
                         >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
+                          {s.title}
+                        </div>
+                        <div className="text-sm text-muted-foreground leading-snug truncate">
+                          {done || current ? stepSummary(s.n) : s.hint}
+                        </div>
                       </div>
-                    );
-                  })}
+                    </li>
+                  );
+                })}
+              </ol>
+              <div className="mt-5 pt-4 border-t space-y-2">
+                <div className="flex justify-between text-xs text-muted-foreground">
+                  <span>ความคืบหน้า</span>
+                  <span className="font-semibold text-foreground">{step - 1} / 4</span>
                 </div>
+                <div className="h-2 rounded-full bg-muted overflow-hidden">
+                  <div className="h-full rounded-full bg-success transition-all" style={{ width: `${((step - 1) / 4) * 100}%` }} />
+                </div>
+              </div>
+            </nav>
+          </aside>
+
+          <main className="min-w-0 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h1 className="text-2xl font-semibold">แจ้งซ่อมใหม่</h1>
+                <p className="text-muted-foreground">ทำทีละขั้นตอน ใช้เวลาประมาณ 1–2 นาที</p>
+              </div>
+              {import.meta.env.DEV && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 border-dashed border-amber-500 bg-amber-50 text-amber-800 hover:bg-amber-100 hover:text-amber-900"
+                  onClick={fillTestData}
+                >
+                  <FlaskConical className="h-4 w-4" />
+                  กรอกข้อมูลทดสอบ
+                  <span className="rounded bg-amber-200 px-1.5 text-[10px] font-bold tracking-wider">DEV</span>
+                </Button>
               )}
             </div>
 
-            {/* Actions */}
-            <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t">
-              <Button type="button" variant="outline" onClick={reset} className="sm:w-auto">
-                ล้างข้อมูล
-              </Button>
-              <Button type="submit" variant="hero" size="lg" className="flex-1">
-                <Send className="h-4 w-4 mr-1" />
-                ส่งคำขอแจ้งซ่อม
-              </Button>
+            {/* Stepper (mobile / tablet) */}
+            <nav aria-label="ขั้นตอนการแจ้งซ่อม" className="lg:hidden rounded-2xl border bg-card shadow-card px-2 py-4 sm:px-4">
+              <ol className="flex">
+                {STEPS.map((s, i) => {
+                  const done = s.n < step;
+                  const current = s.n === step;
+                  return (
+                    <li key={s.n} className="relative flex-1 flex flex-col items-center text-center gap-1.5">
+                      {i < STEPS.length - 1 && (
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "absolute top-[18px] left-[calc(50%+26px)] right-[calc(-50%+26px)] h-[3px] rounded-full",
+                            done ? "bg-success" : "bg-border",
+                          )}
+                        />
+                      )}
+                      {renderStepCircle(s)}
+                      <span
+                        className={cn(
+                          "text-xs sm:text-sm font-semibold leading-tight",
+                          current ? "text-primary" : done ? "text-foreground" : "text-muted-foreground",
+                        )}
+                      >
+                        {s.title}
+                      </span>
+                      <span className="hidden sm:block text-xs text-muted-foreground leading-tight">
+                        {done || current ? stepSummary(s.n) : s.hint}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
+
+            <Card className="p-5 sm:p-7 shadow-card space-y-6 animate-slide-up" key={step}>
+              <div className="space-y-1">
+                <span className="text-xs font-bold tracking-wider text-primary">ขั้นตอนที่ {step} จาก 4</span>
+                <h2 className="text-xl font-semibold">
+                  {step === 1 && "เครื่องไหนมีปัญหา?"}
+                  {step === 2 && "เกิดปัญหาอะไรกับเครื่อง?"}
+                  {step === 3 && "ช่างเข้าไปที่เครื่องได้อย่างไร?"}
+                  {step === 4 && "ตรวจสอบก่อนส่ง"}
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  {step === 1 && "สแกน QR ที่ติดบนตัวเครื่อง ระบบจะเติมรหัสทรัพย์สิน ประเภท และตำแหน่งให้อัตโนมัติ"}
+                  {step === 2 && "ยิ่งระบุชัด ช่างยิ่งเตรียมเครื่องมือและอะไหล่ได้ถูกตั้งแต่ครั้งแรก"}
+                  {step === 3 && "ช่วยให้ช่างวางแผนเข้าหน้างานได้โดยไม่ต้องโทรถามซ้ำ"}
+                  {step === 4 && "กด \"แก้ไข\" เพื่อกลับไปแก้ขั้นตอนนั้น ข้อมูลส่วนอื่นจะยังอยู่ครบ"}
+                </p>
+              </div>
+
+              {/* STEP 1 — Machine */}
+              {step === 1 && (
+                <div className="space-y-5">
+                  {assetId && !manualEntry ? (
+                    <div className="rounded-xl border border-success/30 bg-success/5 p-4 sm:p-5 space-y-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <span className="h-10 w-10 shrink-0 rounded-full bg-success text-success-foreground grid place-items-center">
+                            <Check className="h-5 w-5" strokeWidth={3} />
+                          </span>
+                          <div>
+                            <div className="text-sm font-bold text-success">พบเครื่องจักรแล้ว</div>
+                            <div className="text-lg font-semibold leading-tight">
+                              {assetId} · {assetType}
+                            </div>
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-11"
+                          onClick={() => {
+                            resetForNewScan();
+                            setQrManualInput("");
+                          }}
+                        >
+                          ไม่ใช่เครื่องนี้? เปลี่ยน
+                        </Button>
+                      </div>
+                      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        {[
+                          ["เลขเครื่อง", machineNumber],
+                          ["โซน", machineZone],
+                          ["อาคาร / ชั้น", `${locationBuilding} · ${locationFloor}`],
+                          ["ไลน์ผลิต", locationLine],
+                        ].map(([k, v]) => (
+                          <div key={k} className="rounded-lg bg-card px-3.5 py-2.5">
+                            <dt className="text-xs text-muted-foreground">{k}</dt>
+                            <dd className="font-semibold">{v}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <QrCode className="h-3.5 w-3.5" />
+                        ข้อมูลจาก QR · ไม่ต้องกรอกเอง
+                      </p>
+                    </div>
+                  ) : !manualEntry ? (
+                    <div
+                      className={cn(
+                        "rounded-xl border-2 border-dashed bg-primary/[0.03] p-5 sm:p-7 flex flex-col items-center text-center gap-4",
+                        showErrors ? "border-destructive/60" : "border-primary/35",
+                      )}
+                    >
+                      <span className="h-16 w-16 rounded-2xl bg-primary/10 text-primary grid place-items-center">
+                        <QrCode className="h-8 w-8" />
+                      </span>
+                      <div className="space-y-0.5">
+                        <div className="text-lg font-semibold">สแกน QR Code ที่ตัวเครื่อง</div>
+                        <div className="text-sm text-muted-foreground">วิธีที่เร็วที่สุด · ไม่ต้องพิมพ์ข้อมูลเอง</div>
+                      </div>
+                      <Button
+                        type="button"
+                        size="lg"
+                        className="h-12 px-7 text-base font-semibold"
+                        onClick={() => void openCameraScanner()}
+                      >
+                        <Camera className="h-5 w-5" />
+                        เปิดกล้องสแกน
+                      </Button>
+                      <div className="flex flex-wrap items-center justify-center gap-1">
+                        <span className="text-sm text-muted-foreground">หรือ</span>
+                        <input
+                          ref={qrImageInputRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => void handlePickQrImage(e.target.files)}
+                        />
+                        <Button
+                          type="button"
+                          variant="link"
+                          className="h-11 px-2"
+                          disabled={imageScanLoading}
+                          onClick={() => qrImageInputRef.current?.click()}
+                        >
+                          <ImagePlus className="h-4 w-4" />
+                          {imageScanLoading ? "กำลังสแกนรูป..." : "อัปโหลดรูป QR"}
+                        </Button>
+                        <span className="text-muted-foreground" aria-hidden="true">·</span>
+                        <Button
+                          type="button"
+                          variant="link"
+                          className="h-11 px-2"
+                          aria-expanded={codeInputOpen}
+                          onClick={() => setCodeInputOpen((prev) => !prev)}
+                        >
+                          <Keyboard className="h-4 w-4" />
+                          พิมพ์รหัสเครื่อง
+                        </Button>
+                      </div>
+                      {codeInputOpen && (
+                        <div className="w-full max-w-md text-left space-y-2">
+                          <Label htmlFor="qr_code_input" className="sr-only">
+                            รหัส QR หรือรหัสเครื่อง
+                          </Label>
+                          <div className="relative">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                            <Input
+                              id="qr_code_input"
+                              autoFocus
+                              className="h-12 pl-9 text-base bg-card"
+                              value={qrManualInput}
+                              onChange={(e) => setQrManualInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  if (filteredQrAssets[0]) applyScanResult(filteredQrAssets[0].qr_code);
+                                }
+                              }}
+                              placeholder="เช่น MCH-PR-2041 หรือ Line 3"
+                            />
+                          </div>
+                          {qrManualInput.trim() && (
+                            <div className="rounded-lg border bg-card divide-y overflow-hidden">
+                              {filteredQrAssets.length === 0 ? (
+                                <div className="px-3 py-3 text-sm text-muted-foreground">ไม่พบเครื่องที่ตรงกับคำค้น</div>
+                              ) : (
+                                filteredQrAssets.map((asset) => (
+                                  <button
+                                    key={asset.qr_code}
+                                    type="button"
+                                    onClick={() => applyScanResult(asset.qr_code)}
+                                    className="w-full px-3.5 py-2.5 text-left hover:bg-muted transition-colors"
+                                  >
+                                    <div className="font-semibold">
+                                      {asset.asset_id} · {asset.asset_type}
+                                    </div>
+                                    <div className="text-xs text-muted-foreground">
+                                      {asset.location_building} / {asset.location_floor} / {asset.location_line}
+                                    </div>
+                                  </button>
+                                ))
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/[0.05] px-4 py-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="h-10 w-10 shrink-0 rounded-lg bg-primary/10 text-primary grid place-items-center">
+                            <QrCode className="h-5 w-5" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="font-semibold">มี QR ที่ตัวเครื่องไหม?</div>
+                            <div className="text-sm text-muted-foreground">สแกนแทนได้ เร็วกว่าและไม่ต้องพิมพ์เอง</div>
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-11 px-5 border-primary text-primary font-semibold hover:bg-primary hover:text-primary-foreground"
+                          onClick={() => {
+                            setManualEntry(false);
+                            setShowErrors(false);
+                          }}
+                        >
+                          <Camera className="h-4 w-4" />
+                          กลับไปสแกน QR
+                        </Button>
+                      </div>
+                      <h3 className="font-semibold pt-1">กรอกข้อมูลเครื่องจักรเอง</h3>
+                      <div className="grid sm:grid-cols-3 gap-4">
+                        {machineFields.map((f) => {
+                          const invalid = showErrors && !f.value.trim();
+                          return (
+                            <div key={f.id} className="space-y-1.5">
+                              <Label htmlFor={f.id} className="font-semibold">
+                                {f.label} <span className="text-destructive">*</span>
+                              </Label>
+                              <Input
+                                id={f.id}
+                                value={f.value}
+                                onChange={(e) => f.set(e.target.value)}
+                                placeholder={f.placeholder}
+                                aria-invalid={invalid}
+                                className={cn("h-11 bg-card", invalid && "border-destructive")}
+                              />
+                              {invalid && <p className="text-xs text-destructive">กรุณากรอก{f.label}</p>}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {!manualEntry && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/[0.05] px-4 py-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="h-10 w-10 shrink-0 rounded-lg bg-primary/10 text-primary grid place-items-center">
+                          <Keyboard className="h-5 w-5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="font-semibold">ไม่มี QR หรือสแกนไม่ได้?</div>
+                          <div className="text-sm text-muted-foreground">กรอกรหัสและตำแหน่งเครื่องเองได้</div>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-11 px-5 border-primary text-primary font-semibold hover:bg-primary hover:text-primary-foreground"
+                        onClick={() => {
+                          setManualEntry(true);
+                          setShowErrors(false);
+                        }}
+                      >
+                        <PencilLine className="h-4 w-4" />
+                        กรอกข้อมูลเครื่องเอง
+                      </Button>
+                    </div>
+                  )}
+
+                  <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Info className="h-4 w-4 shrink-0" />
+                    วันและเวลาแจ้งซ่อมจะบันทึกให้อัตโนมัติเมื่อกดส่ง
+                  </p>
+                </div>
+              )}
+
+              {/* STEP 2 — Issue */}
+              {step === 2 && (
+                <div className="space-y-7">
+                  <div className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm w-fit max-w-full">
+                    <QrCode className="h-4 w-4 text-muted-foreground shrink-0" />
+                    <span className="font-semibold truncate">{assetId}</span>
+                    <span className="text-muted-foreground truncate">· {locationLine}</span>
+                    <button type="button" className="font-semibold text-primary hover:underline ml-1" onClick={() => goToStep(1)}>
+                      เปลี่ยน
+                    </button>
+                  </div>
+
+                  <fieldset className="space-y-3">
+                    <legend className="font-semibold mb-3">
+                      ประเภทงานซ่อม <span className="text-destructive">*</span>
+                      {assetId && !manualEntry && category && (
+                        <span className="ml-2 text-xs font-normal text-muted-foreground">(ระบบเลือกให้จาก QR · เปลี่ยนได้)</span>
+                      )}
+                    </legend>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                      {CATEGORIES.map((c) => {
+                        const Icon = c.icon;
+                        const active = category === c.value;
+                        return (
+                          <button
+                            key={c.value}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setCategory(c.value)}
+                            className={cn(
+                              "min-h-[84px] p-3 rounded-xl border flex flex-col items-center justify-center gap-1.5 text-center transition-all duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25",
+                              active
+                                ? "border-2 border-primary bg-primary/5 text-primary ring-4 ring-primary/10"
+                                : "group border-input bg-card hover:-translate-y-1 hover:border-primary/60 hover:shadow-[0_8px_18px_-8px_hsl(var(--foreground)/0.35)] motion-reduce:hover:translate-y-0",
+                            )}
+                          >
+                            <Icon
+                              className={cn(
+                                "h-5 w-5 transition-transform duration-150 motion-reduce:transition-none",
+                                active ? "text-primary" : "text-muted-foreground group-hover:text-primary group-hover:scale-[1.2]",
+                              )}
+                            />
+                            {/* Thai has no spaces between words, so the browser may split mid-word;
+                                keep each "/"-separated part whole and only wrap between parts. */}
+                            <span className="text-sm font-medium leading-snug">
+                              {c.label.split(" / ").map((part, i) => (
+                                <span key={part}>
+                                  {i > 0 && " "}
+                                  <span className="whitespace-nowrap">
+                                    {i > 0 && "/ "}
+                                    {part}
+                                  </span>
+                                </span>
+                              ))}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {showErrors && step2Errors.category && <p className="text-xs text-destructive">กรุณาเลือกประเภทงานซ่อม</p>}
+                  </fieldset>
+
+                  <fieldset className="space-y-3">
+                    <legend className="font-semibold mb-3">อาการที่พบ</legend>
+                    <div className="flex flex-wrap gap-2.5">
+                      {SYMPTOM_OPTIONS.map((o) => (
+                        <ChoiceChip key={o.value} active={symptom === o.value} onClick={() => setSymptom(o.value)}>
+                          {o.label}
+                        </ChoiceChip>
+                      ))}
+                    </div>
+                  </fieldset>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="issue_message" className="font-semibold">
+                      สรุปปัญหาสั้น ๆ <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      id="issue_message"
+                      value={issueMessage}
+                      onChange={(e) => setIssueMessage(e.target.value)}
+                      placeholder="เช่น เครื่องอัดหยุดเองระหว่างทำงาน"
+                      aria-invalid={showErrors && step2Errors.issueMessage}
+                      className={cn("h-11 bg-card", showErrors && step2Errors.issueMessage && "border-destructive")}
+                    />
+                    {showErrors && step2Errors.issueMessage && <p className="text-xs text-destructive">กรุณาสรุปปัญหา</p>}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="issue" className="font-semibold">
+                      อธิบายอาการ <span className="text-destructive">*</span>
+                    </Label>
+                    <Textarea
+                      id="issue"
+                      rows={4}
+                      value={issueDescription}
+                      onChange={(e) => setIssueDescription(e.target.value)}
+                      placeholder="เช่น เกิดตอนไหน มีเสียง/กลิ่น/ไฟเตือนอะไร ลองแก้อะไรไปแล้วบ้าง"
+                      aria-invalid={showErrors && step2Errors.issueDescription}
+                      className={cn("bg-card text-base", showErrors && step2Errors.issueDescription && "border-destructive")}
+                    />
+                    {showErrors && step2Errors.issueDescription && <p className="text-xs text-destructive">กรุณาอธิบายอาการ</p>}
+                  </div>
+
+                  <div className="space-y-5">
+                    <SegmentedControl<FrequencyType>
+                      label="เกิดบ่อยแค่ไหน"
+                      options={FREQUENCY_OPTIONS}
+                      value={frequency}
+                      onChange={setFrequency}
+                    />
+                    <SegmentedControl<OperabilityType>
+                      label="สภาพเครื่องตอนนี้"
+                      options={OPERABILITY_OPTIONS.map((o) => ({ ...o, dot: OPERABILITY_DOT[o.value] }))}
+                      value={operability}
+                      onChange={setOperability}
+                    />
+                  </div>
+
+                  <fieldset className="space-y-3">
+                    <legend className="font-semibold mb-3">
+                      ความเร่งด่วน <span className="text-destructive">*</span>
+                    </legend>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {PRIORITIES.map((p) => {
+                        const active = priority === p;
+                        return (
+                          <button
+                            key={p}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setPriority(p)}
+                            className={cn(
+                              "p-3.5 rounded-xl border text-left space-y-2 transition-all duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25",
+                              active
+                                ? PRIORITY_ACTIVE[p]
+                                : cn(
+                                    "group border-input bg-card hover:-translate-y-1 hover:shadow-[0_8px_18px_-8px_hsl(var(--foreground)/0.35)] motion-reduce:hover:translate-y-0",
+                                    PRIORITY_HOVER[p],
+                                  ),
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "inline-block origin-left transition-transform duration-150 motion-reduce:transition-none",
+                                !active && "group-hover:scale-110",
+                              )}
+                            >
+                              <PriorityBadge priority={p} />
+                            </span>
+                            {/* Wrap only at the spaces in the hint, never inside a Thai word. */}
+                            <div className="text-sm text-muted-foreground leading-snug">
+                              {PRIORITY_HINT[p].split(" ").map((part, i) => (
+                                <span key={part}>
+                                  {i > 0 && " "}
+                                  <span className="whitespace-nowrap">{part}</span>
+                                </span>
+                              ))}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {showErrors && step2Errors.priority && <p className="text-xs text-destructive">กรุณาเลือกความเร่งด่วน</p>}
+                  </fieldset>
+
+                  <div className="space-y-3">
+                    <div>
+                      <span className="font-semibold">รูปภาพ / เอกสาร</span>
+                      <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">แนะนำ</span>
+                      <p className="text-sm text-muted-foreground mt-0.5">รูปช่วยให้ช่างประเมินงานได้เร็วกว่าข้อความ (สูงสุด 6 ไฟล์)</p>
+                    </div>
+                    <input
+                      ref={photoInputRef}
+                      type="file"
+                      accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => handlePickPhotos(e.target.files)}
+                    />
+                    <div className="flex flex-wrap gap-3">
+                      {attachments.map((attachment) => {
+                        const isImg = isImageAttachment(attachment);
+                        return (
+                          <div
+                            key={attachment.attachment_id}
+                            className="relative h-28 w-28 sm:h-32 sm:w-32 rounded-xl overflow-hidden border bg-card group"
+                          >
+                            <button
+                              type="button"
+                              className="h-full w-full grid place-items-center p-1"
+                              onClick={() => {
+                                if (isImg) setPreviewImage({ url: attachment.url, name: attachment.name });
+                                else window.open(attachment.url, "_blank");
+                              }}
+                              aria-label={`ดู ${attachment.name}`}
+                            >
+                              {isImg ? (
+                                <img src={attachment.url} alt="" className="max-h-full max-w-full object-contain rounded-lg" />
+                              ) : (
+                                <span className="text-[11px] text-muted-foreground px-2 text-center">
+                                  <FileText className="h-5 w-5 mx-auto mb-1 text-primary" />
+                                  <span className="line-clamp-2">{attachment.name}</span>
+                                </span>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeAttachment(attachment.attachment_id)}
+                              className="absolute top-1.5 right-1.5 h-7 w-7 rounded-full bg-foreground/85 text-background grid place-items-center hover:bg-destructive"
+                              aria-label={`ลบ ${attachment.name}`}
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                      {attachments.length < 6 && (
+                        <button
+                          type="button"
+                          onClick={() => photoInputRef.current?.click()}
+                          className="h-28 w-28 sm:h-32 sm:w-32 rounded-xl border-2 border-dashed border-primary/40 bg-primary/[0.03] text-primary flex flex-col items-center justify-center gap-1.5 text-sm font-semibold hover:bg-primary/[0.06] transition-colors"
+                        >
+                          <Camera className="h-7 w-7" />
+                          ถ่าย / เลือกรูป
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 3 — Access */}
+              {step === 3 && (
+                <div className="space-y-7">
+                  <div className="flex items-center gap-3 rounded-xl bg-muted px-4 py-3">
+                    <span className="h-9 w-9 shrink-0 rounded-lg bg-card text-primary grid place-items-center">
+                      <MapPin className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <div className="font-semibold">
+                        {machineZone} · {locationBuilding} · {locationFloor} · {locationLine}
+                      </div>
+                      <div className="text-xs text-muted-foreground">{manualEntry ? "ตำแหน่งที่กรอก" : "ตำแหน่งจาก QR"}</div>
+                    </div>
+                  </div>
+
+                  <fieldset>
+                    <legend className="font-semibold mb-3">
+                      ข้อจำกัดการเข้าพื้นที่ <span className="text-destructive">*</span>
+                    </legend>
+                    <div className="grid sm:grid-cols-2 gap-3" role="radiogroup">
+                      {[
+                        { value: false, title: "เข้าได้ทันที", hint: "ไม่ต้องขออนุญาต ช่างเข้าไปซ่อมได้เลย", icon: DoorOpen },
+                        { value: true, title: "ต้องขออนุญาตก่อน", hint: "ช่างต้องติดต่อผู้รับผิดชอบพื้นที่ก่อนเข้า", icon: ShieldAlert },
+                      ].map((o) => {
+                        const active = accessRequired === o.value;
+                        const Icon = o.icon;
+                        return (
+                          <button
+                            key={o.title}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => setAccessRequired(o.value)}
+                            className={cn(
+                              "flex items-start gap-3.5 p-4 rounded-xl border text-left transition-all",
+                              active ? "border-2 border-primary bg-primary/5 ring-4 ring-primary/10" : "border-input bg-card hover:border-primary/50",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "mt-0.5 h-5 w-5 shrink-0 rounded-full border-2 grid place-items-center",
+                                active ? "border-primary" : "border-input",
+                              )}
+                            >
+                              {active && <span className="h-2.5 w-2.5 rounded-full bg-primary" />}
+                            </span>
+                            <span className="space-y-1">
+                              <span className={cn("flex items-center gap-2 font-bold", active && "text-primary")}>
+                                <Icon className="h-4 w-4" />
+                                {o.title}
+                              </span>
+                              <span className="block text-sm text-muted-foreground">{o.hint}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+
+                  {accessRequired && (
+                    <div className="rounded-xl border border-primary/20 bg-primary/[0.03] p-4 sm:p-5 space-y-3">
+                      <span className="font-semibold">ช่วงเวลาที่ช่างเข้าได้</span>
+                      <div className="flex flex-wrap gap-2.5">
+                        {ACCESS_WINDOW_PRESETS.map((w) => (
+                          <ChoiceChip key={w} active={accessTimeWindow === w} onClick={() => setAccessTimeWindow(w)}>
+                            {w}
+                          </ChoiceChip>
+                        ))}
+                      </div>
+                      <div className="space-y-1.5 max-w-sm">
+                        <Label htmlFor="access_time" className="text-sm text-muted-foreground">
+                          หรือระบุเอง
+                        </Label>
+                        <Input
+                          id="access_time"
+                          value={accessTimeWindow}
+                          onChange={(e) => setAccessTimeWindow(e.target.value)}
+                          placeholder="เช่น 10:00-15:00 (ยกเว้นพักเที่ยง)"
+                          className="h-11 bg-card"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="additional_note" className="font-semibold">
+                      หมายเหตุถึงช่าง <span className="font-normal text-muted-foreground">(ไม่บังคับ)</span>
+                    </Label>
+                    <Textarea
+                      id="additional_note"
+                      rows={3}
+                      value={additionalNote}
+                      onChange={(e) => setAdditionalNote(e.target.value)}
+                      placeholder="เช่น ต้องสวม PPE, ติดต่อหัวหน้ากะก่อนเข้า, ทางเข้าอยู่ฝั่งลานจอด"
+                      className="bg-card text-base"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 4 — Review */}
+              {step === 4 && (
+                <div className="space-y-4">
+                  <ReviewSection n={1} title="เครื่องจักร" onEdit={() => goToStep(1)}>
+                    <ReviewItem k="รหัสทรัพย์สิน" v={assetId} />
+                    <ReviewItem k="ประเภท / เลขเครื่อง" v={`${assetType} · ${machineNumber}`} />
+                    <ReviewItem k="ตำแหน่ง" v={`${machineZone} · ${locationBuilding} · ${locationFloor} · ${locationLine}`} />
+                  </ReviewSection>
+
+                  <ReviewSection n={2} title="อาการเสีย" onEdit={() => goToStep(2)}>
+                    <div className="sm:col-span-3 flex flex-wrap items-center gap-2">
+                      {priority && <PriorityBadge priority={priority} />}
+                      <span className="rounded-full bg-primary/10 text-primary px-3 py-0.5 text-sm font-semibold">{categoryLabel}</span>
+                      <span className="rounded-full bg-muted px-3 py-0.5 text-sm font-medium">{symptomLabel}</span>
+                    </div>
+                    <div className="sm:col-span-3 space-y-1">
+                      <div className="font-semibold">{issueMessage}</div>
+                      <p className="text-sm text-muted-foreground whitespace-pre-line">{issueDescription}</p>
+                    </div>
+                    <ReviewItem k="ความถี่" v={frequencyLabel} />
+                    <ReviewItem k="สถานะเครื่อง" v={operabilityLabel} />
+                    <ReviewItem k="ไฟล์แนบ" v={attachments.length ? `${attachments.length} ไฟล์` : "ไม่มี"} />
+                  </ReviewSection>
+
+                  <ReviewSection n={3} title="การเข้าพื้นที่" onEdit={() => goToStep(3)}>
+                    <ReviewItem k="ข้อจำกัด" v={accessRequired ? "ต้องขออนุญาตก่อน" : "เข้าได้ทันที"} />
+                    {accessRequired && <ReviewItem k="เวลาที่เข้าได้" v={accessTimeWindow || "ไม่ได้ระบุ"} />}
+                    <ReviewItem k="หมายเหตุ" v={additionalNote || "-"} />
+                  </ReviewSection>
+
+                  <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
+                    <Info className="h-4 w-4 shrink-0" />
+                    ผู้แจ้ง: <strong className="text-foreground">{currentUserName} · {currentDepartment}</strong>
+                    · วันและเวลาแจ้งจะบันทึกอัตโนมัติเมื่อกดส่ง
+                  </p>
+                </div>
+              )}
+            </Card>
+          </main>
+
+          {/* Right: live summary + tips (wide screens) */}
+          <aside className="hidden xl:block sticky top-24 space-y-4">
+            <section className="rounded-2xl border bg-card shadow-card overflow-hidden">
+              <header className="flex items-center gap-2 px-5 py-3.5 border-b bg-muted/60 font-semibold">
+                <ClipboardList className="h-4 w-4 text-primary" />
+                สรุปใบแจ้งซ่อม
+              </header>
+              <dl className="p-5 space-y-4">
+                <SummaryRow
+                  icon={<QrCode className="h-4 w-4" />}
+                  label="เครื่องจักร"
+                  value={assetId ? `${assetId}${assetType ? ` · ${assetType}` : ""}` : ""}
+                />
+                <SummaryRow
+                  icon={<MapPin className="h-4 w-4" />}
+                  label="ตำแหน่ง"
+                  value={[locationBuilding, locationFloor, locationLine].filter(Boolean).join(" · ")}
+                />
+                <SummaryRow
+                  icon={<Wrench className="h-4 w-4" />}
+                  label="ปัญหา"
+                  value={issueMessage.trim() ? `${issueMessage.trim()}${category ? ` (${categoryLabel})` : ""}` : ""}
+                />
+                <SummaryRow
+                  icon={<Gauge className="h-4 w-4" />}
+                  label="ความเร่งด่วน"
+                  value={priority ? <PriorityBadge priority={priority} /> : ""}
+                />
+                <SummaryRow
+                  icon={accessRequired ? <ShieldAlert className="h-4 w-4" /> : <DoorOpen className="h-4 w-4" />}
+                  label="การเข้าพื้นที่"
+                  value={
+                    step >= 3
+                      ? accessRequired
+                        ? `ต้องขออนุญาต${accessTimeWindow ? ` · ${accessTimeWindow}` : ""}`
+                        : "เข้าได้ทันที"
+                      : ""
+                  }
+                />
+                <SummaryRow
+                  icon={<Paperclip className="h-4 w-4" />}
+                  label="ไฟล์แนบ"
+                  value={attachments.length ? `${attachments.length} ไฟล์` : ""}
+                />
+              </dl>
+              <footer className="px-5 py-3 border-t text-sm text-muted-foreground">
+                ผู้แจ้ง: <span className="font-semibold text-foreground">{currentUserName}</span> · {currentDepartment}
+              </footer>
+            </section>
+
+            <section className="rounded-2xl border border-primary/20 bg-primary/[0.04] p-5 space-y-3">
+              <h3 className="flex items-center gap-2 font-semibold text-primary">
+                <Lightbulb className="h-4 w-4" />
+                เคล็ดลับขั้นนี้
+              </h3>
+              <ul className="space-y-2.5">
+                {STEP_TIPS[step].map((tip) => (
+                  <li key={tip} className="flex gap-2 text-sm leading-relaxed">
+                    <Check className="h-4 w-4 mt-0.5 shrink-0 text-primary" strokeWidth={2.5} />
+                    {tip}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </aside>
+          </div>
+
+          {/* Sticky action bar */}
+          <div className="sticky bottom-0 z-10 border-t bg-card/95 backdrop-blur shadow-[0_-4px_16px_-6px_hsl(var(--foreground)/0.12)]">
+            <div className={WIZARD_GRID}>
+            <div className="lg:col-start-2 py-3 flex items-center justify-between gap-3">
+              {step === 1 ? (
+                <Button type="button" variant="outline" className="h-12 px-5" onClick={reset}>
+                  ล้างข้อมูล
+                </Button>
+              ) : (
+                <Button type="button" variant="outline" className="h-12 px-5" onClick={() => goToStep((step - 1) as WizardStep)}>
+                  <ArrowLeft className="h-4 w-4" />
+                  ย้อนกลับ
+                </Button>
+              )}
+              <span className="hidden sm:block text-sm text-muted-foreground">ขั้นตอน {step} จาก 4</span>
+              {step < 4 ? (
+                <Button type="submit" className="h-12 px-6 text-base font-semibold">
+                  ถัดไป<span className="hidden sm:inline">: {STEPS[step].title}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              ) : (
+                <Button type="submit" variant="hero" className="h-12 px-7 text-base">
+                  <Send className="h-4 w-4" />
+                  ส่งใบแจ้งซ่อม
+                </Button>
+              )}
             </div>
-          </form>
-        </Card>
-      </main>
+            </div>
+          </div>
+        </form>
+      )}
 
       <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
@@ -1386,39 +1983,137 @@ const RequestForm = () => {
 
 export default RequestForm;
 
-function OptionGroup({
+function ChoiceChip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        "inline-flex items-center gap-1.5 min-h-11 px-4 rounded-full border text-[15px] transition-all duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25",
+        active
+          ? "border-2 border-primary bg-primary/5 text-primary font-semibold"
+          : "border-input bg-card font-medium hover:-translate-y-0.5 hover:border-primary/60 hover:text-primary hover:shadow-[0_4px_10px_-4px_hsl(var(--foreground)/0.3)] motion-reduce:hover:translate-y-0",
+      )}
+    >
+      {active && <Check className="h-4 w-4" strokeWidth={3} />}
+      {children}
+    </button>
+  );
+}
+
+function ReviewSection({
+  n,
   title,
-  icon,
+  onEdit,
+  children,
+}: {
+  n: number;
+  title: string;
+  onEdit: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-xl border overflow-hidden">
+      <header className="flex items-center justify-between gap-3 bg-muted px-4 py-2.5 border-b">
+        <h3 className="flex items-center gap-2.5 font-bold">
+          <span className="h-6 w-6 rounded-full bg-success text-success-foreground text-xs grid place-items-center">{n}</span>
+          {title}
+        </h3>
+        <Button type="button" variant="link" className="h-10 px-1 font-semibold" onClick={onEdit}>
+          <PencilLine className="h-4 w-4" />
+          แก้ไข
+        </Button>
+      </header>
+      <dl className="p-4 grid sm:grid-cols-3 gap-4">{children}</dl>
+    </section>
+  );
+}
+
+function ReviewItem({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="space-y-0.5 min-w-0">
+      <dt className="text-xs text-muted-foreground">{k}</dt>
+      <dd className="font-semibold break-words">{v}</dd>
+    </div>
+  );
+}
+
+function SummaryRow({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) {
+  const empty = value === "" || value === null || value === undefined;
+  return (
+    <div className="flex gap-3">
+      <span
+        className={cn(
+          "mt-0.5 h-8 w-8 shrink-0 rounded-lg grid place-items-center",
+          empty ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary",
+        )}
+      >
+        {icon}
+      </span>
+      <div className="min-w-0">
+        <dt className="text-xs text-muted-foreground">{label}</dt>
+        <dd className={cn("text-sm break-words", empty ? "text-muted-foreground italic" : "font-semibold")}>
+          {empty ? "ยังไม่ได้ระบุ" : value}
+        </dd>
+      </div>
+    </div>
+  );
+}
+
+function SegmentedControl<T extends string>({
+  label,
   options,
   value,
   onChange,
 }: {
-  title: string;
-  icon: React.ReactNode;
-  options: { value: string; label: string }[];
-  value: string;
-  onChange: (value: string) => void;
+  label: string;
+  options: { value: T; label: string; dot?: string }[];
+  value: T;
+  onChange: (value: T) => void;
 }) {
   return (
-    <div className="space-y-2 rounded-md border border-border p-3">
-      <div className="flex items-center gap-1 text-xs font-medium">
-        {icon}
-        {title}
+    <fieldset>
+      <legend className="font-semibold mb-3">{label}</legend>
+      <div
+        role="radiogroup"
+        aria-label={label}
+        className="grid grid-cols-1 sm:grid-cols-3 gap-1 rounded-xl bg-muted p-1"
+      >
+        {options.map((o) => {
+          const active = value === o.value;
+          return (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onChange(o.value)}
+              className={cn(
+                "min-h-11 rounded-lg px-3 py-2 flex items-center justify-center gap-2 text-center text-[15px] leading-tight transition-all",
+                active
+                  ? "bg-card text-primary font-semibold shadow-sm ring-1 ring-primary/40"
+                  : "text-muted-foreground font-medium hover:bg-card/60 hover:text-foreground",
+              )}
+            >
+              {o.dot ? (
+                <span aria-hidden="true" className={cn("h-2.5 w-2.5 shrink-0 rounded-full", o.dot)} />
+              ) : (
+                active && <Check className="h-4 w-4 shrink-0" strokeWidth={3} />
+              )}
+              {o.label}
+            </button>
+          );
+        })}
       </div>
-      <div className="space-y-1.5">
-        {options.map((option) => (
-          <Button
-            key={option.value}
-            type="button"
-            variant={value === option.value ? "default" : "outline"}
-            size="sm"
-            className="w-full justify-start"
-            onClick={() => onChange(option.value)}
-          >
-            {option.label}
-          </Button>
-        ))}
-      </div>
-    </div>
+    </fieldset>
   );
 }
