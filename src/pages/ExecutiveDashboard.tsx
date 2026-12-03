@@ -24,6 +24,7 @@ import {
 } from "@/lib/mockData";
 import { useRequests } from "@/lib/requestStore";
 import ExecutiveLayout from "@/components/ExecutiveLayout";
+import { KpiCard as SharedKpiCard, KpiIcon } from "@/components/KpiCard";
 
 // ─── Mock monthly trend data ──────────────────────────────────────────────────
 
@@ -57,6 +58,7 @@ interface KpiCardProps {
   trend?: number;
 }
 
+/** Adapter onto the shared KpiCard (src/components/KpiCard.tsx). */
 function KpiCard({
   icon,
   label,
@@ -78,67 +80,22 @@ function KpiCard({
     }
   }
 
-  const valStr = String(displayValue);
-  const isCompactValue = valStr.length > 5;
-
   return (
-    <Card
-      className={cn(
-        "relative overflow-hidden p-3.5 sm:p-5 border-l-4 transition-all duration-200 hover:shadow-md bg-card flex flex-col justify-between min-w-0",
-        accentClass ?? "border-l-primary"
-      )}
-    >
-      <div>
-        {/* Top Header: Label on left, Icon badge on top-right */}
-        <div className="flex items-center justify-between gap-1.5 mb-2 sm:mb-2.5">
-          <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate" title={label}>
-            {label}
-          </p>
-          <div
-            className={cn(
-              "h-8 w-8 sm:h-9 sm:w-9 rounded-lg grid place-items-center shrink-0 transition-colors shadow-xs",
-              iconBgClass ?? "bg-muted text-muted-foreground"
-            )}
-          >
-            {icon}
-          </div>
-        </div>
-
-        {/* Main Metric Value & Unit (Prominent on mobile, fits cleanly across all screens) */}
-        <div className="flex items-baseline gap-1.5 flex-nowrap overflow-hidden">
-          <span
-            className={cn(
-              "font-bold tabular-nums tracking-tight leading-none text-foreground whitespace-nowrap",
-              isCompactValue
-                ? "text-[28px] sm:text-3xl xl:text-[22px] 2xl:text-[28px]"
-                : "text-3xl sm:text-4xl xl:text-2xl 2xl:text-3xl"
-            )}
-            title={valStr}
-          >
-            {displayValue}
+    <SharedKpiCard
+      label={label}
+      value={displayValue}
+      unit={displayUnit}
+      accentClass={accentClass ?? "border-l-primary"}
+      sub={
+        trend !== undefined || sub ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            {trend !== undefined && <Delta value={trend} unit="%" />}
+            {sub && <span className="truncate" title={sub}>{sub}</span>}
           </span>
-          {displayUnit && (
-            <span className="text-xs sm:text-sm font-semibold text-muted-foreground shrink-0 whitespace-nowrap">
-              {displayUnit}
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Subtext and Trend at bottom */}
-      <div className="mt-2.5 pt-1.5 border-t border-border/40 space-y-1">
-        {sub && (
-          <p className="text-[11px] text-muted-foreground truncate" title={sub}>
-            {sub}
-          </p>
-        )}
-        {trend !== undefined && (
-          <div className="pt-0.5">
-            <Delta value={trend} unit="%" />
-          </div>
-        )}
-      </div>
-    </Card>
+        ) : undefined
+      }
+      visual={<KpiIcon className={iconBgClass ?? "bg-muted text-muted-foreground"}>{icon}</KpiIcon>}
+    />
   );
 }
 

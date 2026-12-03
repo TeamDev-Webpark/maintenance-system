@@ -26,6 +26,7 @@ import {
 } from "@/lib/mockData";
 import { useRequests } from "@/lib/requestStore";
 import { toast } from "sonner";
+import { KpiCard, KpiIcon } from "@/components/KpiCard";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -127,13 +128,12 @@ function MiniKpi({ label, value, accentClass, icon }: {
   label: string; value: string | number; accentClass: string; icon: React.ReactNode;
 }) {
   return (
-    <Card className={cn("p-4 border-l-4 flex items-center gap-3", accentClass)}>
-      <div className="text-muted-foreground">{icon}</div>
-      <div>
-        <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</p>
-        <p className="text-xl font-bold tabular-nums">{value}</p>
-      </div>
-    </Card>
+    <KpiCard
+      label={label}
+      value={value}
+      accentClass={accentClass}
+      visual={<KpiIcon className="bg-muted text-muted-foreground">{icon}</KpiIcon>}
+    />
   );
 }
 

@@ -42,6 +42,7 @@ import {
   SparePartCategory,
   timeAgo,
 } from "@/lib/mockData";
+import { KpiCard, KpiIcon } from "@/components/KpiCard";
 
 function getStockStatus(part: SparePartExtended): "out" | "low" | "ok" {
   if (part.stock === 0) return "out";
@@ -773,15 +774,7 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
             { label: "ใกล้หมด", value: kpi.low, icon: <TrendingDown className="h-4 w-4 text-amber-500" />, accent: "#f59e0b", border: "border-l-amber-400" },
             { label: "มูลค่ารวม", value: `฿${formatPrice(kpi.totalValue)}`, icon: <CheckCircle2 className="h-4 w-4 text-emerald-500" />, accent: "#10b981", border: "border-l-emerald-500" },
           ].map((k) => (
-            <Card key={k.label} className={cn("p-4 border-l-4 hover:shadow-md transition-shadow", k.border)}>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">{k.label}</p>
-                  <p className="text-2xl font-bold tabular-nums leading-tight mt-0.5">{k.value}</p>
-                </div>
-                <div className="h-9 w-9 rounded-lg bg-muted grid place-items-center shrink-0">{k.icon}</div>
-              </div>
-            </Card>
+            <KpiCard key={k.label} label={k.label} value={k.value} accentClass={k.border} visual={<KpiIcon className="bg-muted text-muted-foreground">{k.icon}</KpiIcon>} />
           ))}
         </div>
 

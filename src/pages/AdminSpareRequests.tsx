@@ -24,6 +24,7 @@ import {
   timeAgo,
 } from "@/lib/mockData";
 import { toast } from "sonner";
+import { KpiCard, KpiIcon } from "@/components/KpiCard";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -222,15 +223,7 @@ export default function AdminSpareRequests({ embedded = false }: AdminSpareReque
             { label: "วิกฤติ", value: kpi.critical, cls: "border-l-red-500", icon: <AlertTriangle className="h-5 w-5 text-red-500" /> },
             { label: "มูลค่ารอดำเนินการ", value: `฿${kpi.totalValue.toLocaleString("th-TH")}`, cls: "border-l-violet-500", icon: <ShoppingCart className="h-5 w-5 text-violet-500" /> },
           ].map((k) => (
-            <Card key={k.label} className={cn("p-4 border-l-4", k.cls)}>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{k.label}</p>
-                  <p className="text-2xl font-bold tabular-nums mt-0.5">{k.value}</p>
-                </div>
-                <div className="text-muted-foreground mt-0.5">{k.icon}</div>
-              </div>
-            </Card>
+            <KpiCard key={k.label} label={k.label} value={k.value} accentClass={k.cls} visual={<KpiIcon className="bg-muted text-muted-foreground">{k.icon}</KpiIcon>} />
           ))}
         </div>
 

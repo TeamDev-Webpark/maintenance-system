@@ -16,6 +16,7 @@ import {
 } from "@/lib/mockData";
 import { toast } from "sonner";
 import ExecutiveLayout from "@/components/ExecutiveLayout";
+import { KpiCard, KpiIcon } from "@/components/KpiCard";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -228,10 +229,7 @@ export default function ExecutivePurchaseApproval() {
             { label: "มูลค่ารออนุมัติ", value: `฿${kpi.pendingValue.toLocaleString("th-TH")}`, cls: "border-l-violet-500" },
             { label: "อนุมัติแล้ว", value: kpi.approved, cls: "border-l-emerald-500" },
           ].map((k) => (
-            <Card key={k.label} className={cn("p-3.5 sm:p-4 border-l-4 min-w-0", k.cls)}>
-              <p className="text-[10px] sm:text-xs uppercase tracking-wider text-muted-foreground truncate">{k.label}</p>
-              <p className="text-2xl sm:text-3xl font-bold tabular-nums whitespace-nowrap truncate mt-0.5">{k.value}</p>
-            </Card>
+            <KpiCard key={k.label} label={k.label} value={k.value} accentClass={k.cls} />
           ))}
         </div>
 

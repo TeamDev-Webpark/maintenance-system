@@ -35,6 +35,7 @@ import {
   timeAgo,
 } from "@/lib/mockData";
 import { toast } from "sonner";
+import { KpiCard, KpiIcon } from "@/components/KpiCard";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -1008,10 +1009,7 @@ export default function QCDashboard() {
                 { label: "ไม่ได้ตรวจ", value: kpi.missed, cls: "border-l-red-500" },
                 { label: "Compliance Rate", value: `${kpi.compliance}%`, cls: "border-l-amber-500" },
               ].map((k) => (
-                <Card key={k.label} className={cn("p-4 border-l-4", k.cls)}>
-                  <p className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">{k.label}</p>
-                  <p className="text-2xl font-bold mt-0.5">{k.value}</p>
-                </Card>
+                <KpiCard key={k.label} label={k.label} value={k.value} accentClass={k.cls} />
               ))}
             </div>
 

@@ -13,6 +13,7 @@ import {
   QCSchedule,
   QCScheduleStatus,
 } from "@/lib/mockData";
+import { KpiCard, KpiIcon } from "@/components/KpiCard";
 
 const STATUS_BADGE: Record<QCScheduleStatus, { label: string; cls: string }> = {
   scheduled:     { label: "กำหนดการ",    cls: "bg-blue-100 text-blue-700 border-blue-200" },
@@ -57,51 +58,44 @@ export function QCSection() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card className="p-4 border-l-4 border-l-primary flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">กำหนดการตรวจทั้งหมด</p>
-            <p className="text-2xl font-bold tabular-nums">{total} รายการ</p>
-          </div>
-          <div className="h-9 w-9 rounded-lg bg-primary/10 text-primary grid place-items-center">
-            <ClipboardCheck className="h-5 w-5" />
-          </div>
-        </Card>
-
-        <Card className="p-4 border-l-4 border-l-emerald-500 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">ตรวจแล้วเสร็จ (Done)</p>
-            <p className="text-2xl font-bold text-emerald-600 tabular-nums">{done} รายการ</p>
-            <p className="text-xs text-muted-foreground">{passRate}% อัตราการตรวจครบ</p>
-          </div>
-          <div className="h-9 w-9 rounded-lg bg-emerald-100 text-emerald-700 grid place-items-center">
-            <CheckCircle2 className="h-5 w-5" />
-          </div>
-        </Card>
-
-        <Card className="p-4 border-l-4 border-l-cyan-500 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">กำลังดำเนินการตรวจ</p>
-            <p className="text-2xl font-bold text-cyan-600 tabular-nums">{inProgress} รายการ</p>
-            <p className="text-xs text-muted-foreground">มีช่าง/QC กำลังบันทึก</p>
-          </div>
-          <div className="h-9 w-9 rounded-lg bg-cyan-100 text-cyan-700 grid place-items-center">
-            <Activity className="h-5 w-5" />
-          </div>
-        </Card>
-
-        <Card className="p-4 border-l-4 border-l-red-500 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">พลาดการตรวจ (Missed)</p>
-            <p className="text-2xl font-bold text-red-600 tabular-nums">{missed} รายการ</p>
-            <p className="text-xs text-muted-foreground">รอตรวจ {scheduled} รายการ</p>
-          </div>
-          <div className="h-9 w-9 rounded-lg bg-red-100 text-red-600 grid place-items-center">
-            <AlertTriangle className="h-5 w-5" />
-          </div>
-        </Card>
+        <KpiCard
+          label="กำหนดการตรวจทั้งหมด"
+          value={total}
+          unit="รายการ"
+          accentClass="border-l-primary"
+          visual={<KpiIcon className="bg-primary/10 text-primary"><ClipboardCheck /></KpiIcon>}
+        />
+        <KpiCard
+          label="ตรวจแล้วเสร็จ (Done)"
+          value={done}
+          unit="รายการ"
+          sub={`${passRate}% อัตราการตรวจครบ`}
+          accentClass="border-l-emerald-500"
+          valueClassName="text-emerald-600"
+          visual={<KpiIcon className="bg-emerald-100 text-emerald-700"><CheckCircle2 /></KpiIcon>}
+        />
+        <KpiCard
+          label="กำลังดำเนินการตรวจ"
+          value={inProgress}
+          unit="รายการ"
+          sub="มีช่าง/QC กำลังบันทึก"
+          accentClass="border-l-cyan-500"
+          valueClassName="text-cyan-600"
+          visual={<KpiIcon className="bg-cyan-100 text-cyan-700"><Activity /></KpiIcon>}
+        />
+        <KpiCard
+          label="พลาดการตรวจ (Missed)"
+          value={missed}
+          unit="รายการ"
+          sub={`รอตรวจ ${scheduled} รายการ`}
+          accentClass="border-l-red-500"
+          valueClassName="text-red-600"
+          visual={<KpiIcon className="bg-red-100 text-red-600"><AlertTriangle /></KpiIcon>}
+        />
       </div>
 
-      {/* QC Schedules Table */}
+      
+{/* QC Schedules Table */}
       <Card className="overflow-hidden border">
         <div className="p-4 border-b bg-muted/40 flex items-center justify-between">
           <h2 className="font-semibold text-sm">รายการกำหนดการตรวจ QC ล่าสุด (QC Schedules)</h2>

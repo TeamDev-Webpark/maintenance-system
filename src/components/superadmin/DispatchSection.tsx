@@ -36,6 +36,7 @@ import {
 } from "@/lib/mockData";
 import { MOCK_TEAM_TECHNICIANS, TeamTechnician } from "@/lib/teamMockData";
 import { cn } from "@/lib/utils";
+import { KpiCard, KpiIcon } from "@/components/KpiCard";
 import AssignWorkModal, { AssignWorkPayload } from "./AssignWorkModal";
 
 interface DispatchSectionProps {
@@ -67,32 +68,6 @@ function workloadStyle(activeJobs: number) {
   if (activeJobs === MAX_ACTIVE_JOBS)
     return { label: "เต็ม", pill: "bg-amber-50 text-amber-800 border-amber-200", bar: "bg-amber-500" };
   return { label: "เกินโหลด", pill: "bg-red-100 text-red-800 border-red-200", bar: "bg-destructive" };
-}
-
-/** Mirrors KpiCard in SuperadminDashboard's OverviewSection. */
-function DispatchKpiCard({
-  visual,
-  label,
-  value,
-  sub,
-  accentClass,
-}: {
-  visual: React.ReactNode;
-  label: string;
-  value: React.ReactNode;
-  sub: string;
-  accentClass: string;
-}) {
-  return (
-    <Card className={cn("flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-l-4 p-4 sm:p-5", accentClass)}>
-      <div className="min-w-0 space-y-1">
-        <p className="text-sm font-semibold sm:text-base">{label}</p>
-        <p className="text-3xl font-bold leading-none tabular-nums sm:text-4xl">{value}</p>
-        <p className="text-sm text-muted-foreground">{sub}</p>
-      </div>
-      <div aria-hidden="true" className="shrink-0">{visual}</div>
-    </Card>
-  );
 }
 
 /** Mirrors SectionTitle in SuperadminDashboard's OverviewSection, plus a count pill. */
@@ -308,39 +283,39 @@ export default function DispatchSection({
 
       {/* ── ② KPI Cards (same as OverviewSection KpiCard) ── */}
       <section aria-label="ตัวเลขการจ่ายงาน" className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
-        <DispatchKpiCard
+        <KpiCard
           label="รอมอบหมาย"
           value={stats.pendingCount}
           sub="ยังไม่มีช่างรับผิดชอบ"
           accentClass="border-l-amber-500"
-          visual={<Clock className="h-11 w-11 rounded-lg bg-amber-50 p-2.5 text-amber-700" />}
+          visual={<KpiIcon className="bg-amber-50 text-amber-700"><Clock /></KpiIcon>}
         />
-        <DispatchKpiCard
+        <KpiCard
           label="วิกฤติรอจ่ายงาน"
           value={stats.criticalPending}
           sub="ต้องจ่ายงานทันที"
           accentClass="border-l-destructive"
-          visual={<AlertTriangle className="h-11 w-11 rounded-lg bg-red-50 p-2.5 text-destructive" />}
+          visual={<KpiIcon className="bg-red-50 text-destructive"><AlertTriangle /></KpiIcon>}
         />
-        <DispatchKpiCard
+        <KpiCard
           label="กำลังดำเนินการ"
           value={stats.doingCount}
           sub="ช่างกำลังปฏิบัติงาน"
           accentClass="border-l-primary"
-          visual={<Wrench className="h-11 w-11 rounded-lg bg-primary/10 p-2.5 text-primary" />}
+          visual={<KpiIcon className="bg-primary/10 text-primary"><Wrench /></KpiIcon>}
         />
-        <DispatchKpiCard
+        <KpiCard
           label="ช่างพร้อมรับงาน"
           value={
             <>
               {stats.availableTechs}
-              <span className="text-lg font-semibold text-muted-foreground"> / {technicians.length}</span>
+              <span className="text-base font-semibold text-muted-foreground"> / {technicians.length}</span>
             </>
           }
           sub="ว่าง หรือมีงาน ≤ 1"
           accentClass="border-l-success"
           visual={
-            <div className="flex w-24 gap-0.5">
+            <div className="flex w-20 gap-0.5">
               {Array.from({ length: 10 }, (_, index) => (
                 <span key={index} className={cn("h-4 min-w-0 flex-1 rounded-sm", index < availableSegments ? "bg-primary" : "bg-muted")} />
               ))}

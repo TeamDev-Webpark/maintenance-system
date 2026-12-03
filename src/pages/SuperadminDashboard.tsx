@@ -37,6 +37,7 @@ import { WorkRequestsSection } from "@/components/superadmin/WorkRequestsSection
 import { SparePartsSection } from "@/components/superadmin/SparePartsSection";
 import { ApprovalsSection } from "@/components/superadmin/ApprovalsSection";
 import { SettingsSection } from "@/components/superadmin/SettingsSection";
+import { KpiCard, KpiIcon } from "@/components/KpiCard";
 import { AuditLogSection } from "@/components/superadmin/AuditLogSection";
 import { QCSection } from "@/components/superadmin/QCSection";
 import SuperadminUserManagement from "./SuperadminUserManagement";
@@ -148,27 +149,6 @@ function hoursAgo(iso: string): number {
   return (Date.now() - new Date(iso).getTime()) / 3_600_000;
 }
 
-function KpiCard({
-  visual, label, value, sub, accentClass,
-}: {
-  visual: React.ReactNode;
-  label: string;
-  value: string | number;
-  sub: string;
-  accentClass: string;
-}) {
-  return (
-    <Card className={cn("flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-l-4 p-4 sm:p-5", accentClass)}>
-      <div className="min-w-0 space-y-1">
-        <p className="text-sm font-semibold sm:text-base">{label}</p>
-        <p className="text-3xl font-bold leading-none tabular-nums sm:text-4xl">{value}</p>
-        <p className="text-sm text-muted-foreground">{sub}</p>
-      </div>
-      <div aria-hidden="true" className="shrink-0">{visual}</div>
-    </Card>
-  );
-}
-
 function SectionTitle({ icon, title }: { icon: React.ReactNode; title: string }) {
   return (
     <div className="flex items-center gap-2.5">
@@ -254,24 +234,24 @@ function OverviewSection({ requests }: { requests: WorkRequest[] }) {
 
       <section aria-label="ตัวเลขภาพรวม" className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <KpiCard label="งานซ่อมทั้งหมด" value={total} sub={`วิกฤติ ${critical} · ค้าง ${overdue}`} accentClass="border-l-primary"
-          visual={<BarChart3 className="h-11 w-11 rounded-lg bg-primary/10 p-2.5 text-primary" />} />
+          visual={<KpiIcon className="bg-primary/10 text-primary"><BarChart3 /></KpiIcon>} />
         <KpiCard label="อัตราเสร็จสิ้น" value={`${completionRate}%`} sub={`${complete} จาก ${total} งาน`} accentClass="border-l-success"
           visual={
-            <svg viewBox="0 0 100 56" className="w-20 text-success">
+            <svg viewBox="0 0 100 56" className="w-16 text-success">
               <path d="M 8 50 A 42 42 0 0 1 92 50" fill="none" className="stroke-muted" strokeWidth="10" />
               <path d="M 8 50 A 42 42 0 0 1 92 50" fill="none" stroke="currentColor" strokeWidth="10" pathLength="100" strokeDasharray={`${completionRate} 100`} />
             </svg>
           } />
         <KpiCard label="ผู้ใช้งานระบบ" value={activeUsers} sub={`ทั้งหมด ${totalUsers} บัญชี`} accentClass="border-l-blue-500"
           visual={
-            <div className="flex w-24 gap-0.5">
+            <div className="flex w-20 gap-0.5">
               {Array.from({ length: totalUsers }, (_, index) => (
                 <span key={index} className={cn("h-4 min-w-0 flex-1 rounded-sm", index < activeUsers ? "bg-primary" : "bg-muted")} />
               ))}
             </div>
           } />
         <KpiCard label="อะไหล่ต่ำ/หมด" value={lowStock} sub={`มูลค่าสต็อก ฿${totalSpareValue.toLocaleString("th-TH")}`} accentClass="border-l-amber-500"
-          visual={<Package className="h-11 w-11 rounded-lg bg-amber-50 p-2.5 text-amber-700" />} />
+          visual={<KpiIcon className="bg-amber-50 text-amber-700"><Package /></KpiIcon>} />
       </section>
 
       <section aria-label="รายการที่ต้องติดตาม" className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">

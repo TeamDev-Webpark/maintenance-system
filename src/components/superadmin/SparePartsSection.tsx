@@ -21,6 +21,7 @@ import {
   SparePartExtended,
 } from "@/lib/mockData";
 import { toast } from "sonner";
+import { KpiCard, KpiIcon } from "@/components/KpiCard";
 
 export function SparePartsSection() {
   const [parts, setParts] = useState<SparePartExtended[]>(() => [...MOCK_SPARE_PARTS_EXTENDED]);
@@ -217,47 +218,40 @@ export function SparePartsSection() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
-        <Card className="p-3 sm:p-4 border-l-4 border-l-primary flex items-center justify-between">
-          <div className="min-w-0 pr-1">
-            <p className="text-[11px] sm:text-xs font-medium text-muted-foreground truncate">รายการอะไหล่ทั้งหมด</p>
-            <p className="text-lg sm:text-2xl font-bold tabular-nums truncate">{stats.totalSKUs} รายการ</p>
-          </div>
-          <div className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg bg-primary/10 text-primary grid place-items-center shrink-0">
-            <Boxes className="h-4 w-4 sm:h-5 sm:w-5" />
-          </div>
-        </Card>
-        <Card className="p-3 sm:p-4 border-l-4 border-l-amber-500 flex items-center justify-between">
-          <div className="min-w-0 pr-1">
-            <p className="text-[11px] sm:text-xs font-medium text-muted-foreground truncate">สต็อกต่ำกว่าเกณฑ์</p>
-            <p className="text-lg sm:text-2xl font-bold text-amber-600 tabular-nums truncate">{stats.lowStockCount} รายการ</p>
-          </div>
-          <div className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg bg-amber-100 text-amber-700 grid place-items-center shrink-0">
-            <TrendingDown className="h-4 w-4 sm:h-5 sm:w-5" />
-          </div>
-        </Card>
-        <Card className="p-3 sm:p-4 border-l-4 border-l-emerald-500 flex items-center justify-between">
-          <div className="min-w-0 pr-1">
-            <p className="text-[11px] sm:text-xs font-medium text-muted-foreground truncate">มูลค่าสต็อกรวม</p>
-            <p className="text-base sm:text-2xl font-bold text-emerald-600 tabular-nums truncate">
-              ฿{stats.totalValuation.toLocaleString("th-TH")}
-            </p>
-          </div>
-          <div className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg bg-emerald-100 text-emerald-700 grid place-items-center shrink-0">
-            <DollarSign className="h-4 w-4 sm:h-5 sm:w-5" />
-          </div>
-        </Card>
-        <Card className="p-3 sm:p-4 border-l-4 border-l-red-500 flex items-center justify-between">
-          <div className="min-w-0 pr-1">
-            <p className="text-[11px] sm:text-xs font-medium text-muted-foreground truncate">สินค้าหมดสต็อก</p>
-            <p className="text-lg sm:text-2xl font-bold text-red-600 tabular-nums truncate">{stats.outOfStockCount} รายการ</p>
-          </div>
-          <div className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg bg-red-100 text-red-600 grid place-items-center shrink-0">
-            <AlertTriangle className="h-4 w-4 sm:h-5 sm:w-5" />
-          </div>
-        </Card>
+        <KpiCard
+          label="รายการอะไหล่ทั้งหมด"
+          value={stats.totalSKUs}
+          unit="รายการ"
+          accentClass="border-l-primary"
+          visual={<KpiIcon className="bg-primary/10 text-primary"><Boxes /></KpiIcon>}
+        />
+        <KpiCard
+          label="สต็อกต่ำกว่าเกณฑ์"
+          value={stats.lowStockCount}
+          unit="รายการ"
+          accentClass="border-l-amber-500"
+          valueClassName="text-amber-600"
+          visual={<KpiIcon className="bg-amber-100 text-amber-700"><TrendingDown /></KpiIcon>}
+        />
+        <KpiCard
+          label="มูลค่าสต็อกรวม"
+          value={`฿${stats.totalValuation.toLocaleString("th-TH")}`}
+          accentClass="border-l-emerald-500"
+          valueClassName="text-emerald-600"
+          visual={<KpiIcon className="bg-emerald-100 text-emerald-700"><DollarSign /></KpiIcon>}
+        />
+        <KpiCard
+          label="สินค้าหมดสต็อก"
+          value={stats.outOfStockCount}
+          unit="รายการ"
+          accentClass="border-l-red-500"
+          valueClassName="text-red-600"
+          visual={<KpiIcon className="bg-red-100 text-red-600"><AlertTriangle /></KpiIcon>}
+        />
       </div>
 
-      {/* ── Search & Filter Bar ── */}
+      
+{/* ── Search & Filter Bar ── */}
       <Card className="p-3 sm:p-4">
         <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 sm:items-center">
           <div className="relative flex-1 w-full">

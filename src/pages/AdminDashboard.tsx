@@ -65,6 +65,7 @@ import {
   SPARE_PART_CATEGORY_LABEL,
 } from "@/lib/mockData";
 import { cn } from "@/lib/utils";
+import { KpiCard as SharedKpiCard, KpiIcon } from "@/components/KpiCard";
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
 const PRIORITY_COLORS: Record<string, string> = {
@@ -182,6 +183,7 @@ interface KpiCardProps {
   iconBgClass?: string;
   pulse?: boolean;
 }
+/** Adapter onto the shared KpiCard (src/components/KpiCard.tsx). */
 function KpiCard({ icon, label, value, unit, sub, accentClass, iconBgClass, pulse }: KpiCardProps) {
   let displayValue = value;
   let displayUnit = unit;
@@ -193,51 +195,20 @@ function KpiCard({ icon, label, value, unit, sub, accentClass, iconBgClass, puls
     }
   }
 
-  const valStr = String(displayValue);
-  const isCompactValue = valStr.length > 5;
-
   return (
-    <Card
-      className={cn(
-        "relative overflow-hidden p-3.5 sm:p-5 border-l-4 bg-card transition-all duration-200 hover:shadow-md flex flex-col justify-between min-w-0",
-        accentClass ?? "border-l-primary"
-      )}
-    >
-      <div>
-        <div className="flex items-center justify-between gap-1.5 mb-2 sm:mb-2.5">
-          <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate" title={label}>{label}</p>
-          <div className={cn("h-8 w-8 sm:h-9 sm:w-9 rounded-lg grid place-items-center shrink-0 transition-colors shadow-xs", iconBgClass ?? "bg-muted text-muted-foreground")}>
-            {icon}
-          </div>
+    <SharedKpiCard
+      label={label}
+      value={displayValue}
+      unit={displayUnit}
+      sub={sub}
+      accentClass={accentClass ?? "border-l-primary"}
+      visual={
+        <div className="relative">
+          <KpiIcon className={iconBgClass ?? "bg-muted text-muted-foreground"}>{icon}</KpiIcon>
+          {pulse && <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-priority-critical priority-pulse" />}
         </div>
-
-        <div className="flex items-baseline gap-1.5 flex-nowrap overflow-hidden">
-          <span
-            className={cn(
-              "font-bold tabular-nums tracking-tight leading-none text-foreground whitespace-nowrap",
-              isCompactValue
-                ? "text-[28px] sm:text-3xl xl:text-[22px] 2xl:text-[28px]"
-                : "text-3xl sm:text-4xl xl:text-2xl 2xl:text-3xl"
-            )}
-            title={valStr}
-          >
-            {displayValue}
-          </span>
-          {displayUnit && (
-            <span className="text-xs sm:text-sm font-semibold text-muted-foreground shrink-0 whitespace-nowrap">
-              {displayUnit}
-            </span>
-          )}
-        </div>
-      </div>
-
-      {sub && (
-        <div className="mt-2.5 pt-1.5 border-t border-border/40">
-          <p className="text-[11px] text-muted-foreground truncate" title={sub}>{sub}</p>
-        </div>
-      )}
-      {pulse && <span className="absolute top-2 right-2 h-2.5 w-2.5 rounded-full bg-priority-critical priority-pulse" />}
-    </Card>
+      }
+    />
   );
 }
 
@@ -663,10 +634,7 @@ function SpareSection({
             { label: "ใกล้หมด", value: low, cls: "border-l-amber-500" },
             { label: "มูลค่ารวม", value: `฿${totalValue.toLocaleString('th-TH')}`, cls: "border-l-emerald-500" },
           ].map((k) => (
-            <Card key={k.label} className={cn("p-4 border-l-4", k.cls)}>
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{k.label}</p>
-              <p className="text-2xl font-bold tabular-nums">{k.value}</p>
-            </Card>
+            <SharedKpiCard key={k.label} label={k.label} value={k.value} accentClass={k.cls} />
           ))}
         </div>
       </section>
@@ -759,10 +727,7 @@ function ChecksheetSection({ navigate }: { navigate: (p: string) => void }) {
             { label: "พบปัญหา (Flag)", value: flagged, cls: "border-l-red-500" },
             { label: "Compliance Rate", value: `${complianceRate}%`, cls: complianceRate >= 80 ? "border-l-emerald-500" : "border-l-amber-500" },
           ].map((k) => (
-            <Card key={k.label} className={cn("p-4 border-l-4", k.cls)}>
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{k.label}</p>
-              <p className="text-2xl font-bold tabular-nums">{k.value}</p>
-            </Card>
+            <SharedKpiCard key={k.label} label={k.label} value={k.value} accentClass={k.cls} />
           ))}
         </div>
       </section>

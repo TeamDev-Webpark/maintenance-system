@@ -28,6 +28,7 @@ import {
   timeAgo,
 } from "@/lib/mockData";
 import { toast } from "sonner";
+import { KpiCard, KpiIcon } from "@/components/KpiCard";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -428,22 +429,24 @@ export default function SuperadminUserManagement({ embedded = false }: Superadmi
         {/* ── Stats ── */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           {[
-            { label: "ทั้งหมด", value: stats.total, cls: "border-l-primary", icon: <Users className="h-5 w-5 text-primary" /> },
-            { label: "ใช้งาน", value: stats.active, cls: "border-l-emerald-500", icon: <CheckCircle2 className="h-5 w-5 text-emerald-600" /> },
-            { label: "ไม่ได้ใช้งาน", value: stats.inactive, cls: "border-l-gray-400", icon: <Clock className="h-5 w-5 text-gray-500" /> },
-            { label: "ระงับ", value: stats.suspended, cls: "border-l-red-500", icon: <XCircle className="h-5 w-5 text-red-500" /> },
+            { label: "ทั้งหมด", value: stats.total, cls: "border-l-primary", tile: "bg-primary/10 text-primary", icon: <Users /> },
+            { label: "ใช้งาน", value: stats.active, cls: "border-l-emerald-500", tile: "bg-emerald-50 text-emerald-600", icon: <CheckCircle2 /> },
+            { label: "ไม่ได้ใช้งาน", value: stats.inactive, cls: "border-l-gray-400", tile: "bg-muted text-gray-500", icon: <Clock /> },
+            { label: "ระงับ", value: stats.suspended, cls: "border-l-red-500", tile: "bg-red-50 text-red-500", icon: <XCircle /> },
           ].map((s) => (
-            <Card key={s.label} className={cn("p-4 border-l-4 flex items-center gap-3", s.cls)}>
-              <div className="h-10 w-10 rounded-lg bg-muted grid place-items-center shrink-0">{s.icon}</div>
-              <div>
-                <p className="text-2xl font-bold tabular-nums">{s.value}</p>
-                <p className="text-xs text-muted-foreground">{s.label}</p>
-              </div>
-            </Card>
+            <KpiCard
+              key={s.label}
+              label={s.label}
+              value={s.value}
+              unit="บัญชี"
+              accentClass={s.cls}
+              visual={<KpiIcon className={s.tile}>{s.icon}</KpiIcon>}
+            />
           ))}
         </div>
 
-        {/* ── Filters ── */}
+        
+{/* ── Filters ── */}
         <Card className="p-4">
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">

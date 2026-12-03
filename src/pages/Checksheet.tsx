@@ -28,6 +28,7 @@ import {
   ChecksheetCellValue,
   timeAgo,
 } from '@/lib/mockData';
+import { KpiCard, KpiIcon } from "@/components/KpiCard";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -551,10 +552,7 @@ export default function Checksheet({ embedded = false, onBack }: ChecksheetProps
             { label: 'พบปัญหา (Flag)', value: kpi.flagged, b: 'border-l-red-500' },
             { label: 'บันทึกทั้งหมด', value: kpi.totalRecs, b: 'border-l-slate-400' },
           ].map((k) => (
-            <Card key={k.label} className={cn('p-4 border-l-4 hover:shadow-md transition-shadow', k.b)}>
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">{k.label}</p>
-              <p className="text-3xl font-bold tabular-nums mt-0.5">{k.value}</p>
-            </Card>
+            <KpiCard key={k.label} label={k.label} value={k.value} accentClass={k.b} />
           ))}
         </div>
 

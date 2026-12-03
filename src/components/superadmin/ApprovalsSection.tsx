@@ -16,6 +16,7 @@ import {
   timeAgo,
 } from "@/lib/mockData";
 import { toast } from "sonner";
+import { KpiCard, KpiIcon } from "@/components/KpiCard";
 
 export function ApprovalsSection() {
   const [activeTab, setActiveTab] = useState<"po" | "user">("po");
@@ -185,45 +186,40 @@ export function ApprovalsSection() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="p-4 border-l-4 border-l-amber-500 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">PO รออนุมัติ</p>
-            <p className="text-2xl font-bold text-amber-600 tabular-nums">{pendingPOCount} ใบ</p>
-            <p className="text-xs text-muted-foreground mt-0.5">มูลค่า ฿{pendingPOValue.toLocaleString("th-TH")}</p>
-          </div>
-          <div className="h-10 w-10 rounded-lg bg-amber-100 text-amber-700 grid place-items-center">
-            <ShoppingCart className="h-5 w-5" />
-          </div>
-        </Card>
-
-        <Card className="p-4 border-l-4 border-l-blue-500 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">คำขอสิทธิ์ผู้ใช้รออนุมัติ</p>
-            <p className="text-2xl font-bold text-blue-600 tabular-nums">{pendingUserCount} คน</p>
-            <p className="text-xs text-muted-foreground mt-0.5">รอตรวจสอบสิทธิ์ & แผนก</p>
-          </div>
-          <div className="h-10 w-10 rounded-lg bg-blue-100 text-blue-700 grid place-items-center">
-            <UserCheck className="h-5 w-5" />
-          </div>
-        </Card>
-
-        <Card className="p-4 border-l-4 border-l-emerald-500 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">อนุมัติแล้วทั้งหมด</p>
-            <p className="text-2xl font-bold text-emerald-600 tabular-nums">
-              {purchaseOrders.filter((p) => p.status === "approved").length +
-                userRequests.filter((u) => u.status === "approved").length}{" "}
-              รายการ
-            </p>
-            <p className="text-xs text-muted-foreground mt-0.5">รวม PO และผู้ใช้งาน</p>
-          </div>
-          <div className="h-10 w-10 rounded-lg bg-emerald-100 text-emerald-700 grid place-items-center">
-            <CheckCircle2 className="h-5 w-5" />
-          </div>
-        </Card>
+        <KpiCard
+          label="PO รออนุมัติ"
+          value={pendingPOCount}
+          unit="ใบ"
+          sub={`มูลค่า ฿${pendingPOValue.toLocaleString("th-TH")}`}
+          accentClass="border-l-amber-500"
+          valueClassName="text-amber-600"
+          visual={<KpiIcon className="bg-amber-100 text-amber-700"><ShoppingCart /></KpiIcon>}
+        />
+        <KpiCard
+          label="คำขอสิทธิ์ผู้ใช้รออนุมัติ"
+          value={pendingUserCount}
+          unit="คน"
+          sub="รอตรวจสอบสิทธิ์ & แผนก"
+          accentClass="border-l-blue-500"
+          valueClassName="text-blue-600"
+          visual={<KpiIcon className="bg-blue-100 text-blue-700"><UserCheck /></KpiIcon>}
+        />
+        <KpiCard
+          label="อนุมัติแล้วทั้งหมด"
+          value={
+            purchaseOrders.filter((p) => p.status === "approved").length +
+            userRequests.filter((u) => u.status === "approved").length
+          }
+          unit="รายการ"
+          sub="รวม PO และผู้ใช้งาน"
+          accentClass="border-l-emerald-500"
+          valueClassName="text-emerald-600"
+          visual={<KpiIcon className="bg-emerald-100 text-emerald-700"><CheckCircle2 /></KpiIcon>}
+        />
       </div>
 
-      {/* ── Tabs & Filter Header ── */}
+      
+{/* ── Tabs & Filter Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3">
         <div className="flex items-center gap-2">
           <Button

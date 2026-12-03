@@ -56,6 +56,7 @@ import {
 import { EditWorkOrderModal, EditWorkOrderPayload } from "@/components/superadmin/EditWorkOrderModal";
 import DispatchSection from "@/components/superadmin/DispatchSection";
 import { cn } from "@/lib/utils";
+import { KpiCard, KpiIcon } from "@/components/KpiCard";
 
 const STATUS_BADGE: Record<string, { bg: string; text: string; border: string }> = {
   open:     { bg: "bg-blue-50",   text: "text-blue-700",   border: "border-blue-200" },
@@ -272,60 +273,22 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
           : "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex-1 space-y-4 sm:space-y-6 w-full"
       )}>
 
-        {/* ── KPI Metric Cards (Grid layout - Displays all cards simultaneously without horizontal scrolling) ── */}
+        {/* ── KPI Metric Cards (shared KpiCard) ── */}
         <div className="grid grid-cols-2 gap-2 sm:gap-3.5 md:grid-cols-5 md:gap-2">
-          <Card className="col-span-2 md:col-span-1 flex min-h-[105px] flex-col justify-center px-3 py-2 border-l-4 border-l-blue-500 shadow-2xs rounded-xl bg-card">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">งานทั้งหมด</p>
-                <p className="mt-0.5 text-2xl font-bold leading-none tabular-nums">{stats.total}</p>
-              </div>
-              <Wrench className="h-5 w-5 sm:h-6 sm:w-6 text-blue-500/40 shrink-0" />
-            </div>
-          </Card>
-
-          <Card className="col-span-1 flex min-h-[105px] flex-col justify-center px-3 py-2 border-l-4 border-l-cyan-500 shadow-2xs rounded-xl bg-card">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">กำลังซ่อม</p>
-                <p className="mt-0.5 text-2xl font-bold leading-none tabular-nums text-cyan-600">{stats.active}</p>
-              </div>
-              <Clock className="h-5 w-5 sm:h-6 sm:w-6 text-cyan-500/40 shrink-0" />
-            </div>
-          </Card>
-
-          <Card className="col-span-1 flex min-h-[105px] flex-col justify-center px-3 py-2 border-l-4 border-l-amber-500 shadow-2xs rounded-xl bg-card">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">ยังไม่มีช่าง</p>
-                <p className="mt-0.5 text-2xl font-bold leading-none tabular-nums text-amber-600">{stats.unassigned}</p>
-              </div>
-              <UserCheck className="h-5 w-5 sm:h-6 sm:w-6 text-amber-500/40 shrink-0" />
-            </div>
-          </Card>
-
-          <Card className="col-span-1 flex min-h-[105px] flex-col justify-center px-3 py-2 border-l-4 border-l-red-500 shadow-2xs rounded-xl bg-card">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">วิกฤติ/เร่งด่วน</p>
-                <p className="mt-0.5 text-2xl font-bold leading-none tabular-nums text-red-600">{stats.critical}</p>
-              </div>
-              <AlertTriangle className="h-5 w-5 sm:h-6 sm:w-6 text-red-500/40 shrink-0" />
-            </div>
-          </Card>
-
-          <Card className="col-span-1 flex min-h-[105px] flex-col justify-center px-3 py-2 border-l-4 border-l-emerald-500 shadow-2xs rounded-xl bg-card">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">เสร็จสมบูรณ์</p>
-                <p className="mt-0.5 text-2xl font-bold leading-none tabular-nums text-emerald-600">{stats.completed}</p>
-              </div>
-              <CheckCircle2 className="h-5 w-5 sm:h-6 sm:w-6 text-emerald-500/40 shrink-0" />
-            </div>
-          </Card>
+          <KpiCard className="col-span-2 md:col-span-1" label="งานทั้งหมด" value={stats.total} accentClass="border-l-blue-500"
+            visual={<KpiIcon className="bg-blue-50 text-blue-600"><Wrench /></KpiIcon>} />
+          <KpiCard label="กำลังซ่อม" value={stats.active} accentClass="border-l-cyan-500" valueClassName="text-cyan-600"
+            visual={<KpiIcon className="bg-cyan-50 text-cyan-600"><Clock /></KpiIcon>} />
+          <KpiCard label="ยังไม่มีช่าง" value={stats.unassigned} accentClass="border-l-amber-500" valueClassName="text-amber-600"
+            visual={<KpiIcon className="bg-amber-50 text-amber-600"><UserCheck /></KpiIcon>} />
+          <KpiCard label="วิกฤติ/เร่งด่วน" value={stats.critical} accentClass="border-l-red-500" valueClassName="text-red-600"
+            visual={<KpiIcon className="bg-red-50 text-red-600"><AlertTriangle /></KpiIcon>} />
+          <KpiCard label="เสร็จสมบูรณ์" value={stats.completed} accentClass="border-l-emerald-500" valueClassName="text-emerald-600"
+            visual={<KpiIcon className="bg-emerald-50 text-emerald-600"><CheckCircle2 /></KpiIcon>} />
         </div>
 
-        {/* ── Filter & Search Bar (Touch-friendly for Phone & iPad) ── */}
+        
+{/* ── Filter & Search Bar (Touch-friendly for Phone & iPad) ── */}
         <Card className="p-3 sm:p-4 shadow-2xs space-y-2.5">
           <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
             {/* Search Input */}
