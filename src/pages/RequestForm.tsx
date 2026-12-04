@@ -138,6 +138,27 @@ const STEP_TIPS: Record<WizardStep, string[]> = {
   ],
 };
 
+/**
+ * Toasts on this page open at the top: at the bottom they cover the sticky
+ * "ถัดไป / ส่ง" bar (the whole bar on phones), swallowing the user's tap.
+ */
+type ToastOptions = Parameters<typeof toast.success>[1];
+const notify = {
+  success: (message: string, options?: ToastOptions) => toast.success(message, { position: "top-center", ...options }),
+  error: (message: string, options?: ToastOptions) => toast.error(message, { position: "top-center", ...options }),
+  info: (message: string, options?: ToastOptions) => toast.info(message, { position: "top-center", ...options }),
+};
+
+const MAX_ATTACHMENTS = 6;
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const ATTACHMENT_ACCEPT = "image/*,.pdf,.doc,.docx,.xls,.xlsx";
+const ALLOWED_DOC_EXTENSIONS = /\.(pdf|docx?|xlsx?)$/i;
+/** The file picker's `accept` is only a hint (drag-and-drop and "All files" skip it), so check again here. */
+const isAllowedAttachment = (file: File) => file.type.startsWith("image/") || ALLOWED_DOC_EXTENSIONS.test(file.name);
+
+/** Ignore a submit that lands this soon after step 4 opens: it is the second click of a double-click on "ถัดไป". */
+const SUBMIT_GUARD_MS = 700;
+
 const isImageAttachment = (attachment: RequestAttachment) =>
   attachment.mime_type?.startsWith("image/") ||
   attachment.url.startsWith("data:image") ||
@@ -269,6 +290,10 @@ const RequestForm = () => {
   const [category, setCategory] = useState<WorkRequest["category"] | "">("");
   const [qrManualInput, setQrManualInput] = useState("");
   const [manualEntry, setManualEntry] = useState(false);
+  /** Where the machine fields came from: only "qr" may be shown as the "พบเครื่องจักรแล้ว · ข้อมูลจาก QR" card. */
+  const [machineSource, setMachineSource] = useState<"qr" | "manual" | null>(null);
+  const stepEnteredAtRef = useRef(0);
+  const suggestedCategoryRef = useRef<WorkRequest["category"] | "">("");
   const [attachments, setAttachments] = useState<RequestAttachment[]>([]);
   const [previewImage, setPreviewImage] = useState<{ url: string; name: string } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -344,7 +369,7 @@ const RequestForm = () => {
 
     unread.forEach((notification) => {
       toastedNotificationIdsRef.current.add(notification.notification_id);
-        toast.info(notification.message, {
+        notify.info(notification.message, {
           description: `อัปเดตเมื่อ ${timeAgo(notification.created_at)}`,
         });
     });
@@ -372,6 +397,7 @@ const RequestForm = () => {
     setCategory("");
     setQrManualInput("");
     setManualEntry(false);
+    setMachineSource(null);
     setAttachments([]);
     setStep(1);
     setShowErrors(false);
@@ -381,7 +407,11 @@ const RequestForm = () => {
     }
   };
 
-  const resetForNewScan = () => {
+  /**
+   * Clears only the machine (step 1). The issue, priority, photos and access
+   * details the user already entered stay, so changing machine never loses work.
+   */
+  const clearMachine = () => {
     setAssetId("");
     setAssetType("");
     setMachineNumber("");
@@ -389,30 +419,41 @@ const RequestForm = () => {
     setLocationBuilding("");
     setLocationFloor("");
     setLocationLine("");
-    setAccessRequired(false);
-    setAccessTimeWindow("");
     setReportedDateFromQr("");
     setReportedTimeFromQr("");
-    setIssueMessage("");
-    setIssueDescription("");
-    setSymptom("other");
-    setFrequency("first-time");
-    setOperability("running");
-    setAdditionalNote("");
-    setPriority("");
-    setCategory("");
-    setAttachments([]);
-    if (photoInputRef.current) {
-      photoInputRef.current.value = "";
-    }
+    setMachineSource(null);
   };
 
   const handlePickPhotos = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
 
-    const nextFiles = Array.from(files).slice(0, 6);
+    const picked = Array.from(files);
+    const wrongType = picked.filter((file) => !isAllowedAttachment(file));
+    const tooBig = picked.filter((file) => isAllowedAttachment(file) && file.size > MAX_ATTACHMENT_BYTES);
+    const valid = picked.filter((file) => isAllowedAttachment(file) && file.size <= MAX_ATTACHMENT_BYTES);
+    const slots = Math.max(0, MAX_ATTACHMENTS - attachments.length);
+    const accepted = valid.slice(0, slots);
+    const overLimit = valid.length - accepted.length;
+
+    if (photoInputRef.current) photoInputRef.current.value = "";
+
+    if (wrongType.length) {
+      notify.error(`แนบไม่ได้ ${wrongType.length} ไฟล์ (ชนิดไฟล์ไม่รองรับ)`, {
+        description: `${wrongType.map((file) => file.name).join(", ")} · รองรับรูปภาพ, PDF, Word, Excel`,
+      });
+    }
+    if (tooBig.length) {
+      notify.error(`แนบไม่ได้ ${tooBig.length} ไฟล์ (ใหญ่เกิน ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB)`, {
+        description: tooBig.map((file) => file.name).join(", "),
+      });
+    }
+    if (overLimit > 0) {
+      notify.error(`แนบได้สูงสุด ${MAX_ATTACHMENTS} ไฟล์ · ไม่ได้เพิ่ม ${overLimit} ไฟล์`);
+    }
+    if (accepted.length === 0) return;
+
     const mapped = await Promise.all(
-      nextFiles.map(async (file) => ({
+      accepted.map(async (file) => ({
         attachment_id: `att-${Math.random().toString(36).slice(2, 10)}`,
         name: file.name,
         url: await toDataUrl(file),
@@ -422,7 +463,7 @@ const RequestForm = () => {
       })),
     );
 
-    setAttachments((prev) => [...prev, ...mapped].slice(0, 6));
+    setAttachments((prev) => [...prev, ...mapped].slice(0, MAX_ATTACHMENTS));
   };
 
   const removeAttachment = (attachmentId: string) => {
@@ -468,13 +509,13 @@ const RequestForm = () => {
       }
 
       if (!decodedValue) {
-        toast.error("ไม่พบ QR Code ในรูปภาพที่เลือก");
+        notify.error("ไม่พบ QR Code ในรูปภาพที่เลือก");
         return;
       }
 
       applyScanResult(decodedValue);
     } catch {
-      toast.error("ไม่สามารถอ่านรูปภาพเพื่อสแกน QR ได้");
+      notify.error("ไม่สามารถอ่านรูปภาพเพื่อสแกน QR ได้");
     } finally {
       setImageScanLoading(false);
       if (qrImageInputRef.current) {
@@ -489,6 +530,8 @@ const RequestForm = () => {
       goNext();
       return;
     }
+    // The second click of a double-click on step 3's "ถัดไป" lands on "ส่งใบแจ้งซ่อม" in the same spot.
+    if (Date.now() - stepEnteredAtRef.current < SUBMIT_GUARD_MS) return;
     if (!ensureWritable()) return;
     if (
       !assetId.trim() ||
@@ -499,11 +542,11 @@ const RequestForm = () => {
       !locationFloor.trim() ||
       !locationLine.trim()
     ) {
-      toast.error("กรุณากรอกข้อมูลเครื่องจักรให้ครบ (หรือสแกน QR)");
+      notify.error("กรุณากรอกข้อมูลเครื่องจักรให้ครบ (หรือสแกน QR)");
       return;
     }
     if (!category || !priority || !issueMessage.trim() || !issueDescription.trim()) {
-      toast.error("กรุณากรอกข้อมูลงานซ่อมและอาการให้ครบ");
+      notify.error("กรุณากรอกข้อมูลงานซ่อมและอาการให้ครบ");
       return;
     }
 
@@ -544,7 +587,7 @@ const RequestForm = () => {
       attachments,
       request_details: details,
     });
-    toast.success(`ส่งคำขอสำเร็จ — ${created.request_id}`, {
+    notify.success(`ส่งคำขอสำเร็จ — ${created.request_id}`, {
       description: "งานถูกส่งเข้ากระดานช่างเรียบร้อยแล้ว",
     });
     reset();
@@ -556,12 +599,11 @@ const RequestForm = () => {
     const selected = QR_ASSET_CATALOG.find((item) => item.qr_code === qrValue);
     if (!selected) {
       setQrManualInput(qrValue);
-      toast.error(`สแกน QR ได้แล้ว แต่ยังไม่พบข้อมูลอุปกรณ์สำหรับ: ${qrValue}`);
+      notify.error(`สแกน QR ได้แล้ว แต่ยังไม่พบข้อมูลอุปกรณ์สำหรับ: ${qrValue}`);
       return;
     }
 
     setQrManualInput(selected.qr_code);
-    resetForNewScan();
     setAssetId(selected.asset_id);
     setAssetType(selected.asset_type);
     setMachineNumber(selected.machine_number);
@@ -573,9 +615,13 @@ const RequestForm = () => {
     setAccessTimeWindow(selected.access_time_window);
     setReportedDateFromQr(selected.reported_date_from_qr);
     setReportedTimeFromQr(selected.reported_time_from_qr);
-    setCategory(selected.suggested_job_type);
+    // Replace the job type only if the user has not picked one themselves.
+    const previousSuggestion = suggestedCategoryRef.current;
+    suggestedCategoryRef.current = selected.suggested_job_type;
+    setCategory((prev) => (!prev || prev === previousSuggestion ? selected.suggested_job_type : prev));
+    setMachineSource("qr");
     setManualEntry(false);
-    toast.success(`สแกนสำเร็จ: ${selected.qr_code}`);
+    notify.success(`สแกนสำเร็จ: ${selected.qr_code}`);
   };
 
   const stopCamera = () => {
@@ -822,6 +868,7 @@ const RequestForm = () => {
 
   const goToStep = (n: WizardStep) => {
     setStep(n);
+    stepEnteredAtRef.current = Date.now();
     setShowErrors(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -829,12 +876,12 @@ const RequestForm = () => {
   const goNext = () => {
     if (step === 1 && !machineComplete) {
       setShowErrors(true);
-      toast.error(manualEntry ? "กรุณากรอกข้อมูลเครื่องจักรให้ครบทุกช่อง" : "กรุณาสแกน QR หรือกรอกข้อมูลเครื่องจักรก่อน");
+      notify.error(manualEntry ? "กรุณากรอกข้อมูลเครื่องจักรให้ครบทุกช่อง" : "กรุณาสแกน QR หรือกรอกข้อมูลเครื่องจักรก่อน");
       return;
     }
     if (step === 2 && !step2Complete) {
       setShowErrors(true);
-      toast.error("กรุณากรอกข้อมูลที่มีเครื่องหมาย * ให้ครบ");
+      notify.error("กรุณากรอกข้อมูลที่มีเครื่องหมาย * ให้ครบ");
       return;
     }
     if (step < 4) goToStep((step + 1) as WizardStep);
@@ -857,6 +904,8 @@ const RequestForm = () => {
     setLocationBuilding(asset.location_building);
     setLocationFloor(asset.location_floor);
     setLocationLine(asset.location_line);
+    setMachineSource("qr");
+    suggestedCategoryRef.current = asset.suggested_job_type;
     setReportedDateFromQr(asset.reported_date_from_qr);
     setReportedTimeFromQr(asset.reported_time_from_qr);
     setCategory("pneumatic-hydraulic");
@@ -872,7 +921,7 @@ const RequestForm = () => {
     setAccessTimeWindow("08:00-12:00");
     setAdditionalNote("[ข้อมูลทดสอบ] ต้องสวม PPE · ติดต่อหัวหน้ากะก่อนเข้า");
     setShowErrors(false);
-    toast.info("กรอกข้อมูลทดสอบครบ 4 ขั้นตอนแล้ว", {
+    notify.info("กรอกข้อมูลทดสอบครบ 4 ขั้นตอนแล้ว", {
       description: "กดขั้นตอนด้านซ้ายหรือปุ่มถัดไปเพื่อดูแต่ละขั้น",
     });
   };
@@ -1122,7 +1171,7 @@ const RequestForm = () => {
               {/* STEP 1 — Machine */}
               {step === 1 && (
                 <div className="space-y-5">
-                  {assetId && !manualEntry ? (
+                  {machineSource === "qr" && !manualEntry ? (
                     <div className="rounded-xl border border-success/30 bg-success/5 p-4 sm:p-5 space-y-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="flex items-center gap-3">
@@ -1141,7 +1190,7 @@ const RequestForm = () => {
                           variant="outline"
                           className="h-11"
                           onClick={() => {
-                            resetForNewScan();
+                            clearMachine();
                             setQrManualInput("");
                           }}
                         >
@@ -1285,6 +1334,8 @@ const RequestForm = () => {
                           variant="outline"
                           className="h-11 px-5 border-primary text-primary font-semibold hover:bg-primary hover:text-primary-foreground"
                           onClick={() => {
+                            // Typed-in details are not QR data: clear them so they are not shown as "ข้อมูลจาก QR".
+                            if (machineSource !== "qr") clearMachine();
                             setManualEntry(false);
                             setShowErrors(false);
                           }}
@@ -1305,7 +1356,10 @@ const RequestForm = () => {
                               <Input
                                 id={f.id}
                                 value={f.value}
-                                onChange={(e) => f.set(e.target.value)}
+                                onChange={(e) => {
+                                  f.set(e.target.value);
+                                  setMachineSource("manual");
+                                }}
                                 placeholder={f.placeholder}
                                 aria-invalid={invalid}
                                 className={cn("h-11 bg-card", invalid && "border-destructive")}
@@ -1366,7 +1420,7 @@ const RequestForm = () => {
                   <fieldset className="space-y-3">
                     <legend className="font-semibold mb-3">
                       ประเภทงานซ่อม <span className="text-destructive">*</span>
-                      {assetId && !manualEntry && category && (
+                      {machineSource === "qr" && category && category === suggestedCategoryRef.current && (
                         <span className="ml-2 text-xs font-normal text-muted-foreground">(ระบบเลือกให้จาก QR · เปลี่ยนได้)</span>
                       )}
                     </legend>
@@ -1521,12 +1575,12 @@ const RequestForm = () => {
                     <div>
                       <span className="font-semibold">รูปภาพ / เอกสาร</span>
                       <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">แนะนำ</span>
-                      <p className="text-sm text-muted-foreground mt-0.5">รูปช่วยให้ช่างประเมินงานได้เร็วกว่าข้อความ (สูงสุด 6 ไฟล์)</p>
+                      <p className="text-sm text-muted-foreground mt-0.5">รูปช่วยให้ช่างประเมินงานได้เร็วกว่าข้อความ (สูงสุด {MAX_ATTACHMENTS} ไฟล์ · ไฟล์ละไม่เกิน {MAX_ATTACHMENT_BYTES / 1024 / 1024} MB)</p>
                     </div>
                     <input
                       ref={photoInputRef}
                       type="file"
-                      accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
+                      accept={ATTACHMENT_ACCEPT}
                       multiple
                       className="hidden"
                       onChange={(e) => handlePickPhotos(e.target.files)}
@@ -1568,7 +1622,7 @@ const RequestForm = () => {
                           </div>
                         );
                       })}
-                      {attachments.length < 6 && (
+                      {attachments.length < MAX_ATTACHMENTS && (
                         <button
                           type="button"
                           onClick={() => photoInputRef.current?.click()}
@@ -1594,7 +1648,7 @@ const RequestForm = () => {
                       <div className="font-semibold">
                         {machineZone} · {locationBuilding} · {locationFloor} · {locationLine}
                       </div>
-                      <div className="text-xs text-muted-foreground">{manualEntry ? "ตำแหน่งที่กรอก" : "ตำแหน่งจาก QR"}</div>
+                      <div className="text-xs text-muted-foreground">{machineSource === "qr" ? "ตำแหน่งจาก QR" : "ตำแหน่งที่กรอก"}</div>
                     </div>
                   </div>
 
@@ -1806,12 +1860,12 @@ const RequestForm = () => {
               )}
               <span className="hidden sm:block text-sm text-muted-foreground">ขั้นตอน {step} จาก 4</span>
               {step < 4 ? (
-                <Button type="submit" className="h-12 px-6 text-base font-semibold">
+                <Button key="next" type="submit" className="h-12 px-6 text-base font-semibold">
                   ถัดไป<span className="hidden sm:inline">: {STEPS[step].title}</span>
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               ) : (
-                <Button type="submit" variant="hero" className="h-12 px-7 text-base">
+                <Button key="send" type="submit" variant="hero" className="h-12 px-7 text-base">
                   <Send className="h-4 w-4" />
                   ส่งใบแจ้งซ่อม
                 </Button>
