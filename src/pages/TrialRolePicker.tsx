@@ -21,7 +21,11 @@ const TrialRolePicker = () => {
 
   const choose = (role: Role) => {
     const account = accountFor(role, "org-a");
-    trialStore.recordRole(key.code, role);
+    // รหัสอาจหมดอายุ/ถูกหยุดระหว่างที่หน้านี้เปิดค้างไว้ → ไม่ให้เข้า (หน้าจะเปลี่ยนเป็นหน้าแจ้งเอง)
+    if (!trialStore.recordRole(key.code, role)) {
+      toast.error("สิทธิ์ทดลองใช้นี้ใช้งานไม่ได้แล้ว");
+      return;
+    }
     // ใช้ข้อมูลบัญชีตัวอย่างของบทบาทนั้น เพื่อให้หน้าต่างๆ มีข้อมูลให้ลอง
     sessionStorage.setItem(
       SESSION_KEY,

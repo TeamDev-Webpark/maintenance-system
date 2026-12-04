@@ -199,6 +199,9 @@ export function TrialLoginForm() {
         <span>
           ทดลองใช้ได้ <span className="font-semibold text-foreground">{TRIAL_WEEKDAYS} วันทำการ</span> นับจากเข้าครั้งแรก
           เข้าซ้ำด้วยอีเมลและรหัสเดิมได้จนหมดอายุ และเลือกลองได้ทุกบทบาท
+          <span className="mt-1 block">
+            <span className="font-semibold text-foreground">โหมดเดโม:</span> ใช้รหัสได้เฉพาะในเบราว์เซอร์ที่ออกรหัสเท่านั้น
+          </span>
         </span>
       </div>
     </form>

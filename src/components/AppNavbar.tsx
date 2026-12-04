@@ -1,18 +1,38 @@
 import type { ReactNode } from "react";
-import { ArrowLeftRight, ChevronDown, LogOut, Menu, X } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, Clock, LogOut, Menu, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { formatThaiDateTime, trialRemaining, useCurrentTrial } from "@/lib/trialStore";
+import { formatThaiDateTime, trialRemaining, useCurrentTrial, type TrialKey, type TrialRemaining } from "@/lib/trialStore";
 
-/** สิทธิ์ทดลองใช้ในเมนูโปรไฟล์ (แถบเวลาที่เหลืออยู่บนสุดของหน้า จาก TrialGate) */
-function TrialExpiryDetail() {
-  const navigate = useNavigate();
+/** เวลาทดลองใช้ที่เหลือของผู้ใช้ที่ล็อกอินอยู่ (ไม่ใช่ผู้ทดลอง หรือใช้ไม่ได้แล้ว → undefined) */
+function useTrialCountdown(): { key: TrialKey & { expiresAt: string }; remaining: TrialRemaining } | undefined {
   const { key, status, now } = useCurrentTrial();
-  if (!key?.expiresAt || status !== "active") return null;
-  const { label, warn } = trialRemaining(now, key.expiresAt);
+  if (!key?.expiresAt || status !== "active") return undefined;
+  return { key: key as TrialKey & { expiresAt: string }, remaining: trialRemaining(now, key.expiresAt) };
+}
+
+/** ป้ายเวลาที่เหลือบนปุ่มโปรไฟล์ — สีแดงเมื่อใกล้หมด */
+function TrialChip({ remaining: { label, warn } }: { remaining: TrialRemaining }) {
+  return (
+    <span
+      className={cn(
+        "flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset sm:text-xs",
+        warn ? "bg-red-500/25 text-red-100 ring-red-300/50" : "bg-amber-400/15 text-amber-100 ring-amber-300/40",
+      )}
+    >
+      <Clock aria-hidden="true" className="h-3 w-3 shrink-0" />
+      <span className="whitespace-nowrap">{label.replace(/^เหลือ /, "")}</span>
+    </span>
+  );
+}
+
+/** สิทธิ์ทดลองใช้ในเมนูโปรไฟล์: เวลาที่เหลือ วันหมดอายุ และปุ่มเปลี่ยนบทบาท */
+function TrialExpiryDetail({ trial }: { trial: NonNullable<ReturnType<typeof useTrialCountdown>> }) {
+  const navigate = useNavigate();
+  const { key, remaining: { label, warn } } = trial;
   return (
     <div className="border-b p-4 text-sm">
       <p className="mb-1 font-bold">ทดลองใช้ · {key.email}</p>
@@ -62,6 +82,7 @@ export function AppNavbar({
   role, title = "FixFlow CMMS", subtitle, actions, actionsClassName, leading, titleAction, profileSummary, menu, className,
 }: AppNavbarProps) {
   const navigate = useNavigate();
+  const trial = useTrialCountdown();
   const session = getSessionUser();
   const activeRole = session?.role && Object.prototype.hasOwnProperty.call(profiles, session.role) ? session.role : role;
   const defaults = profiles[activeRole];
@@ -120,14 +141,15 @@ export function AppNavbar({
         <div className="flex min-w-0 max-w-[50%] items-center gap-2 border-l border-white/20 pl-2 sm:gap-2.5 sm:pl-3" title={`${name} · ${details}`}>
           <Popover>
             <PopoverTrigger
-              aria-label={`โปรไฟล์ ${name}`}
+              aria-label={trial ? `โปรไฟล์ ${name} · ทดลองใช้ ${trial.remaining.label}` : `โปรไฟล์ ${name}`}
               className="group flex min-w-0 items-center gap-2 rounded-lg py-0.5 text-left hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white sm:gap-2.5"
             >
+              {trial && <TrialChip remaining={trial.remaining} />}
               {profile}
               <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-white/80 transition-transform group-data-[state=open]:rotate-180" />
             </PopoverTrigger>
             <PopoverContent align="end" sideOffset={12} collisionPadding={12} aria-label="เมนูโปรไฟล์" className="w-64 max-w-[calc(100vw-1.5rem)] rounded-xl p-0 shadow-lg">
-              <TrialExpiryDetail />
+              {trial && <TrialExpiryDetail trial={trial} />}
               {profileSummary && (
                 <div className="border-b p-4">
                   <p className="mb-2 text-sm font-bold">สรุปด่วน</p>

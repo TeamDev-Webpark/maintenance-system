@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { getSessionUser, type Role } from "./demoAccounts";
+import { signInLimiter } from "./signInLimiter";
 
 // รหัสทดลองใช้ผูกกับอีเมลผู้ทดลอง (คนนอกองค์กร) — เก็บใน localStorage สำหรับเดโมเท่านั้น
 // (ใครก็แก้ localStorage ได้ ระบบจริงต้องตรวจที่ฝั่งเซิร์ฟเวอร์)
@@ -49,7 +50,6 @@ const EMPTY: TrialState = { version: 2, keys: [] };
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000;
 
-const bangkokWeekday = (ms: number) => new Date(ms + BANGKOK_OFFSET_MS).getUTCDay();
 
 /**
  * วันหมดอายุสิทธิ์ทดลองใช้: นับวันจันทร์–ศุกร์ถัดจากวันเปิดใช้ ครบ durationDays วัน
@@ -243,9 +243,15 @@ export const trialStore = {
     return { ok: true, key: next };
   },
 
-  /** ผู้ทดลองเลือกบทบาท */
-  recordRole(code: string, role: Role, now = new Date()) {
-    update(code, (k) => ({ ...k, lastRole: role, log: [{ at: now.toISOString(), kind: "role", role }, ...k.log] }));
+  /** ผู้ทดลองเลือกบทบาท — บันทึกได้เฉพาะรหัสที่ยังใช้งานได้ คืน false ถ้าหมดอายุ/หยุด/ยกเลิกแล้ว */
+  recordRole(code: string, role: Role, now = new Date()): boolean {
+    return Boolean(
+      update(code, (k) =>
+        keyStatus(k, now.getTime()) === "active"
+          ? { ...k, lastRole: role, log: [{ at: now.toISOString(), kind: "role", role }, ...k.log] }
+          : null,
+      ),
+    );
   },
 
   /** ยกเลิกรหัสที่ยังไม่ถูกใช้ */
@@ -343,18 +349,80 @@ export const trialStore = {
   expireNow(code: string, now = new Date()) {
     trialStore.setExpiresIn(code, 0, now);
   },
+
+  /**
+   * เดโม: เพิ่มรหัสตัวอย่างครบทุกสถานะ (รอใช้ / กำลังทดลอง / ใกล้หมด / หยุด / หมดอายุ / ยกเลิก)
+   * ข้ามอีเมลที่มีรหัสอยู่แล้ว คืนจำนวนที่เพิ่ม
+   */
+  seedDemoKeys(now = new Date()): number {
+    const state = snapshot();
+    const t = now.getTime();
+    const iso = (ms: number) => new Date(t + ms).toISOString();
+    const HOUR = 60 * 60 * 1000;
+    const used = new Set(state.keys.map((k) => k.code));
+    const newCode = () => {
+      let code: string;
+      do code = `FX-${randomBlock(4)}-${randomBlock(4)}`;
+      while (used.has(code));
+      used.add(code);
+      return code;
+    };
+    const base = (email: string, company: string, createdAgo: number): TrialKey => ({
+      code: newCode(), email, company, durationDays: TRIAL_WEEKDAYS, createdAt: iso(-createdAgo), log: [],
+    });
+    const started = (k: TrialKey, ago: number, roles: Role[]): TrialKey => {
+      const at = iso(-ago);
+      return {
+        ...k,
+        activatedAt: at,
+        expiresAt: calculateTrialExpiration(new Date(t - ago)).toISOString(),
+        lastRole: roles[roles.length - 1],
+        log: [...roles.map((role, i) => ({ at: iso(-ago + (i + 1) * 10 * 60 * 1000), kind: "role" as const, role })).reverse(), { at, kind: "first-login" }],
+      };
+    };
+
+    const samples: TrialKey[] = [
+      base("nok@siamfood.co.th", "สยามฟู้ด (ตัวอย่าง)", HOUR),
+      started(base("chai@bkkplastic.co.th", "บางกอกพลาสติก (ตัวอย่าง)", 3 * DAY_MS), 2 * DAY_MS, ["admin", "technician"]),
+      { ...started(base("ploy@easternsteel.co.th", "อีสเทิร์นสตีล (ตัวอย่าง)", 12 * DAY_MS), 11 * DAY_MS, ["executive"]), expiresAt: iso(2 * HOUR) },
+      (() => {
+        const k = started(base("kan@northpack.co.th", "นอร์ทแพ็ค (ตัวอย่าง)", 4 * DAY_MS), 3 * DAY_MS, ["requester"]);
+        return { ...k, pausedAt: iso(-HOUR), pausedRemainingMs: 4 * DAY_MS, log: [{ at: iso(-HOUR), kind: "paused" as const }, ...k.log] };
+      })(),
+      { ...started(base("tee@chonauto.co.th", "ชลออโต้ (ตัวอย่าง)", 14 * DAY_MS), 13 * DAY_MS, ["qc", "admin"]), expiresAt: iso(-DAY_MS) },
+      { ...base("ann@riverprint.co.th", "ริเวอร์พริ้นท์ (ตัวอย่าง)", 2 * DAY_MS), revokedAt: iso(-DAY_MS) },
+    ];
+    const emails = new Set(state.keys.map((k) => k.email));
+    const added = samples.filter((k) => !emails.has(k.email));
+    if (added.length) write({ ...state, keys: [...added, ...state.keys] });
+    return added.length;
+  },
+
+  /** เดโม: ล้างรหัสทั้งหมดและตัวล็อกการกรอกผิด กลับเป็นสภาพเริ่มต้น */
+  resetDemo() {
+    signInLimiter.reset();
+    write(EMPTY);
+  },
 };
 
 export function useTrialState(): TrialState {
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
-/** เวลาปัจจุบันที่อัปเดตทุกนาที เพื่อให้หน้าที่เปิดค้างไว้เห็นการหมดอายุ */
+/**
+ * เวลาปัจจุบัน อัปเดตทุกนาที และทันทีที่ข้อมูลรหัสเปลี่ยน (รวมจากแท็บอื่น)
+ * เพื่อให้คำสั่งอย่าง "สิ้นสุดทันที" เห็นผลทันที ไม่ต้องรอรอบนาทีถัดไป
+ */
 export function useNow(intervalMs = 60_000): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), intervalMs);
-    return () => window.clearInterval(id);
+    const tick = () => setNow(Date.now());
+    const id = window.setInterval(tick, intervalMs);
+    const unsubscribe = subscribe(tick);
+    return () => {
+      window.clearInterval(id);
+      unsubscribe();
+    };
   }, [intervalMs]);
   return now;
 }
@@ -374,11 +442,17 @@ export function useCurrentTrial() {
 // ── เวลาที่เหลือ ────────────────────────────────────────────────────────────
 const HOUR_MS = 60 * 60 * 1000;
 
-/** จำนวนวันจันทร์–ศุกร์เต็มที่เหลือ (นับวันถัดไปที่เวลาเดิมยังไม่เลยเวลาหมดอายุ) */
+/** ลำดับวันตามปฏิทินไทย (นับจาก 1 ม.ค. 1970 เวลาไทย) */
+const bangkokDayIndex = (ms: number) => Math.floor((ms + BANGKOK_OFFSET_MS) / DAY_MS);
+
+/**
+ * จำนวนวันจันทร์–ศุกร์ที่เหลือ: นับวันที่ (เวลาไทย) หลังวันนี้ จนถึงวันหมดอายุ รวมวันหมดอายุ
+ * ตรงกับวิธีนับของ calculateTrialExpiration — เปิดใช้แล้วเห็น 7 ทันที และไม่ลดช่วงเสาร์–อาทิตย์
+ */
 export function remainingThaiWeekdays(now: number, expiresAt: number): number {
   let count = 0;
-  for (let t = now + DAY_MS; t <= expiresAt; t += DAY_MS) {
-    const day = bangkokWeekday(t);
+  for (let d = bangkokDayIndex(now) + 1; d <= bangkokDayIndex(expiresAt); d++) {
+    const day = new Date(d * DAY_MS).getUTCDay();
     if (day !== 0 && day !== 6) count += 1;
   }
   return count;
@@ -394,9 +468,12 @@ export function trialRemaining(now: number, expiresAtIso: string): TrialRemainin
   const expiresAt = new Date(expiresAtIso).getTime();
   const ms = expiresAt - now;
   if (ms <= 0) return { label: "หมดอายุแล้ว", warn: true };
-  const weekdays = remainingThaiWeekdays(now, expiresAt);
-  if (ms >= DAY_MS && weekdays >= 1) return { label: `เหลือ ${weekdays} วันทำการ`, warn: false };
-  if (ms >= DAY_MS) return { label: "เหลือไม่ถึง 1 วันทำการ", warn: true };
+  if (ms >= DAY_MS) {
+    const weekdays = remainingThaiWeekdays(now, expiresAt);
+    // เหลือวันทำการสุดท้าย → เตือน
+    if (weekdays >= 1) return { label: `เหลือ ${weekdays} วันทำการ`, warn: weekdays <= 1 };
+    return { label: "เหลือไม่ถึง 1 วันทำการ", warn: true };
+  }
   const totalMin = Math.max(1, Math.ceil(ms / 60_000));
   if (ms < HOUR_MS) return { label: `เหลือ ${totalMin} นาที`, warn: true };
   const h = Math.floor(totalMin / 60);

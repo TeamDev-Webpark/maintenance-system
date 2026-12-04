@@ -39,9 +39,18 @@ describe("trialRemaining", () => {
     expect(trialRemaining(bkk("2026-12-11T10:00:00").getTime(), expires).label).toBe("หมดอายุแล้ว");
   });
 
-  it("warns when less than one weekday is left over a weekend", () => {
+  it("still shows the full 7 days a moment after activation", () => {
+    // เปิดใช้วันศุกร์ 4 ธ.ค. 11:49 → หมดอังคาร 15 ธ.ค. 11:49; 1 วินาทีหลังเปิดใช้ต้องยังเป็น 7
+    const activated = bkk("2026-12-04T11:49:00");
+    const expiry = calculateTrialExpiration(activated).toISOString();
+    expect(trialRemaining(activated.getTime() + 1_000, expiry)).toEqual({ label: "เหลือ 7 วันทำการ", warn: false });
+    expect(trialRemaining(bkk("2026-12-07T09:00:00").getTime(), expiry).label).toBe("เหลือ 6 วันทำการ"); // จันทร์
+  });
+
+  it("warns on the last weekday, including across a weekend", () => {
     const monday = bkk("2026-12-14T10:00:00").toISOString();
-    expect(trialRemaining(bkk("2026-12-11T12:00:00").getTime(), monday)).toEqual({ label: "เหลือไม่ถึง 1 วันทำการ", warn: true });
+    expect(trialRemaining(bkk("2026-12-11T12:00:00").getTime(), monday)).toEqual({ label: "เหลือ 1 วันทำการ", warn: true });
+    expect(trialRemaining(bkk("2026-12-09T12:00:00").getTime(), monday)).toEqual({ label: "เหลือ 3 วันทำการ", warn: false });
   });
 });
 
@@ -155,5 +164,36 @@ describe("trialStore.deleteKeys", () => {
     const removed = trialStore.deleteKeys([pending.code, revoked.code, expired.code, active.code], now);
     expect(removed).toBe(2);
     expect(trialStore.getState().keys.map((k) => k.code).sort()).toEqual([active.code, pending.code].sort());
+  });
+});
+
+describe("trialStore demo helpers", () => {
+  const now = bkk("2026-12-02T10:00:00");
+
+  it("does not record a role once the key is no longer active", () => {
+    const k = issue("a@x.com", now);
+    expect(trialStore.recordRole(k.code, "admin", now)).toBe(false); // ยังไม่เข้าครั้งแรก
+    trialStore.signIn("a@x.com", k.code, now);
+    expect(trialStore.recordRole(k.code, "admin", now)).toBe(true);
+    trialStore.expireNow(k.code, now);
+    expect(trialStore.recordRole(k.code, "technician", now)).toBe(false);
+    expect(trialStore.getKey(k.code)!.lastRole).toBe("admin");
+  });
+
+  it("seeds one sample key per status, once, and reset clears everything", () => {
+    expect(trialStore.seedDemoKeys(now)).toBe(6);
+    const t = now.getTime();
+    const statuses = trialStore.getState().keys.map((k) => keyStatus(k, t)).sort();
+    expect(statuses).toEqual(["active", "active", "expired", "paused", "pending", "revoked"]);
+    const nearEnd = trialStore.getState().keys.filter((k) => keyStatus(k, t) === "active" && trialRemaining(t, k.expiresAt!).warn);
+    expect(nearEnd).toHaveLength(1);
+    expect(new Set(trialStore.getState().keys.map((k) => k.code)).size).toBe(6);
+
+    expect(trialStore.seedDemoKeys(now)).toBe(0); // กดซ้ำไม่เพิ่มซ้ำ
+
+    localStorage.setItem("fixflow_trial_attempts", JSON.stringify({ failures: 5, lockedUntil: t + 60_000 }));
+    trialStore.resetDemo();
+    expect(trialStore.getState().keys).toEqual([]);
+    expect(localStorage.getItem("fixflow_trial_attempts")).toBeNull();
   });
 });

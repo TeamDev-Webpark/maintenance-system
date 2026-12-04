@@ -7,6 +7,13 @@
       "runtimeArgs": ["run", "dev"],
       "port": 8080,
       "url": "https://localhost:8080"
+    },
+    {
+      "name": "dev-http",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "--config", "vite.http.config.ts", "--mode", "http", "--port", "8090", "--strictPort"],
+      "port": 8090,
+      "url": "http://localhost:8090"
     }
   ]
 }

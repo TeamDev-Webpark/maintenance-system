@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import {
-  Ban, ChevronLeft, ChevronRight, Copy, Eye, Hourglass, KeyRound, Mail, MoreHorizontal, PauseCircle, Play,
-  Plus, RotateCcw, Search, Square, TimerOff, Timer, Trash2,
+  Ban, ChevronLeft, ChevronRight, Copy, Eraser, Eye, Hourglass, Info, KeyRound, Mail, MoreHorizontal, PauseCircle, Play,
+  Plus, RotateCcw, Search, Sparkles, Square, TimerOff, Timer, Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
@@ -81,6 +81,7 @@ const inviteText = (k: TrialKey) =>
     `รหัสทดลองใช้: ${k.code}`,
     `เข้าใช้ที่: ${window.location.origin}/ (เลือกแท็บ "ทดลองใช้งาน")`,
     `ใช้ได้ ${k.durationDays} วันทำการ นับจากเข้าครั้งแรก`,
+    "(เดโม: ต้องเข้าจากเบราว์เซอร์เดียวกับที่ออกรหัส)",
   ].join("\n");
 
 const LOG_TEXT: Record<TrialLogEntry["kind"], (e: TrialLogEntry) => string> = {
@@ -187,6 +188,56 @@ export function TrialKeysSection() {
         </Button>
       </div>
 
+      {/* ── โหมดเดโม ── */}
+      <div
+        role="note"
+        aria-label="โหมดเดโม"
+        className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900 sm:flex-row sm:items-center sm:p-4"
+      >
+        <p className="flex min-w-0 flex-1 items-start gap-2">
+          <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+          <span>
+            <span className="font-semibold">โหมดเดโม:</span> รหัสเก็บไว้ในเบราว์เซอร์นี้เท่านั้น
+            ผู้ทดลองต้องเข้าจากเบราว์เซอร์เดียวกัน (หน้าเข้าสู่ระบบ → แท็บทดลองใช้งาน) รหัสที่ส่งไปใช้เครื่องอื่นจะเข้าไม่ได้
+          </span>
+        </p>
+        <div className="flex shrink-0 gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 border-blue-200 bg-white text-xs font-semibold text-blue-800 hover:bg-blue-100 hover:text-blue-900"
+            onClick={() => {
+              const added = trialStore.seedDemoKeys();
+              if (added) toast.success(`เพิ่มรหัสตัวอย่าง ${added} รายการแล้ว`);
+              else toast.info("มีรหัสตัวอย่างครบแล้ว");
+            }}
+          >
+            <Sparkles className="h-3.5 w-3.5 mr-1.5" /> สร้างข้อมูลตัวอย่าง
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 border-red-200 bg-white text-xs font-semibold text-red-600 hover:bg-red-50 hover:text-red-700"
+            disabled={state.keys.length === 0}
+            onClick={() =>
+              setConfirm({
+                title: "รีเซ็ตเดโม?",
+                description: `ลบรหัสทั้งหมด ${state.keys.length} รายการ รวมรหัสที่กำลังทดลองอยู่ และปลดล็อกการกรอกรหัสผิด ผู้ทดลองที่เปิดค้างไว้จะถูกออกจากระบบ ย้อนกลับไม่ได้`,
+                action: "รีเซ็ตเดโม",
+                run: () => {
+                  trialStore.resetDemo();
+                  setDetailCode(null);
+                  setCurrentPage(1);
+                  toast.success("รีเซ็ตเดโมแล้ว");
+                },
+              })
+            }
+          >
+            <Eraser className="h-3.5 w-3.5 mr-1.5" /> รีเซ็ตเดโม
+          </Button>
+        </div>
+      </div>
+
       {/* ── ② KPI ── */}
       <section aria-label="สรุปรหัสทดลองใช้" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard label="กำลังทดลอง" value={counts.active} accentClass="border-l-emerald-500" valueClassName="text-emerald-700"
@@ -280,7 +331,7 @@ export function TrialKeysSection() {
               {paginated.length === 0 && (
                 <tr>
                   <td colSpan={7} className="py-10 px-4 text-center text-sm text-muted-foreground">
-                    {state.keys.length === 0 ? "ยังไม่มีรหัสทดลองใช้ กด “สร้างรหัส” เพื่อเริ่ม" : "ไม่พบรหัสที่ตรงกับเงื่อนไข"}
+                    {state.keys.length === 0 ? "ยังไม่มีรหัสทดลองใช้ กด “สร้างรหัส” หรือ “สร้างข้อมูลตัวอย่าง” เพื่อเริ่ม" : "ไม่พบรหัสที่ตรงกับเงื่อนไข"}
                   </td>
                 </tr>
               )}
@@ -366,6 +417,13 @@ function RowActions({ keyRow: k, status, actions, onView }: { keyRow: TrialKey; 
       {(status === "pending" || status === "active" || status === "paused") && (
         <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-muted-foreground" aria-label={`คัดลอกรหัส ${k.code}`} onClick={() => copyKey(k.code)}>
           <Copy className="h-3.5 w-3.5" />
+        </Button>
+      )}
+
+      {status === "pending" && (
+        <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-muted-foreground" aria-label={`คัดลอกข้อความเชิญ ${k.code}`}
+          onClick={() => copyText(inviteText(k), "คัดลอกข้อความเชิญแล้ว")}>
+          <Mail className="h-3.5 w-3.5" />
         </Button>
       )}
 

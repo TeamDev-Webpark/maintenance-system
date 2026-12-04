@@ -102,7 +102,7 @@ describe("trial login", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "ทดลองใช้ในบทบาท ช่างซ่อมบำรุง" }));
     expect(window.location.pathname).toBe("/board");
-    expect(await screen.findByLabelText(/^สิทธิ์ทดลองใช้ เหลือ/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /ทดลองใช้ เหลือ/ })).toBeInTheDocument(); // ป้ายเวลาบนปุ่มโปรไฟล์
     expect(trialStore.getKey(k.code)?.lastRole).toBe("technician");
   });
 
@@ -132,7 +132,7 @@ describe("trial login", () => {
     window.history.replaceState(null, "", "/board");
     render(<App />);
     expect(await screen.findByRole("heading", { name: "สิทธิ์ทดลองหมดอายุแล้ว" })).toBeInTheDocument();
-    expect(screen.queryByLabelText(/^สิทธิ์ทดลองใช้ เหลือ/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /ทดลองใช้ เหลือ/ })).not.toBeInTheDocument();
   });
 
   it("refuses sign-in with an expired key", async () => {
