@@ -55,7 +55,7 @@ export function ApprovalsSection() {
   const handleApprovePO = (poId: string) => {
     setPurchaseOrders((prev) =>
       prev.map((p) =>
-        p.id === poId
+        p.po_id === poId && p.status === "pending"
           ? {
               ...p,
               status: "approved",
@@ -71,7 +71,7 @@ export function ApprovalsSection() {
   const handleRejectPO = (poId: string) => {
     setPurchaseOrders((prev) =>
       prev.map((p) =>
-        p.id === poId
+        p.po_id === poId && p.status === "pending"
           ? {
               ...p,
               status: "rejected",
@@ -88,12 +88,12 @@ export function ApprovalsSection() {
   const handleApproveUser = (requestId: string) => {
     setUserRequests((prev) =>
       prev.map((u) =>
-        u.id === requestId
+        u.approval_id === requestId && u.status === "pending"
           ? {
               ...u,
               status: "approved",
-              reviewed_by: "Superadmin",
-              reviewed_at: new Date().toISOString(),
+              approved_by: "Superadmin",
+              approved_at: new Date().toISOString(),
             }
           : u
       )
@@ -104,12 +104,12 @@ export function ApprovalsSection() {
   const handleRejectUser = (requestId: string) => {
     setUserRequests((prev) =>
       prev.map((u) =>
-        u.id === requestId
+        u.approval_id === requestId && u.status === "pending"
           ? {
               ...u,
               status: "rejected",
-              reviewed_by: "Superadmin",
-              reviewed_at: new Date().toISOString(),
+              approved_by: "Superadmin",
+              approved_at: new Date().toISOString(),
             }
           : u
       )
@@ -140,8 +140,8 @@ export function ApprovalsSection() {
             ? {
                 ...u,
                 status: "approved",
-                reviewed_by: "Superadmin (Batch)",
-                reviewed_at: new Date().toISOString(),
+                approved_by: "Superadmin (Batch)",
+                approved_at: new Date().toISOString(),
               }
             : u
         )
@@ -301,24 +301,23 @@ export function ApprovalsSection() {
                     const isPending = po.status === "pending";
 
                     return (
-                      <tr key={po.id} className="hover:bg-muted/30 transition-colors">
+                      <tr key={po.po_id} className="hover:bg-muted/30 transition-colors">
                         <td className="py-3 px-4">
-                          <div className="font-mono font-semibold text-primary">{po.id}</div>
+                          <div className="font-mono font-semibold text-primary">{po.po_id}</div>
                           <div className="text-xs text-muted-foreground mt-0.5">
                             {new Date(po.requested_at).toLocaleDateString("th-TH")}
                           </div>
                         </td>
 
                         <td className="py-3 px-4">
-                          <div className="font-semibold text-foreground">{po.part_name}</div>
-                          <div className="text-xs text-muted-foreground font-mono">{po.part_number}</div>
+                          <div className="font-semibold text-foreground">{po.items.map((item) => item.part_name).join(", ") || "—"}</div>
                           <div className="text-[11px] text-muted-foreground/80 mt-0.5">
-                            Vendor: {po.vendor || "SKF Distribution"}
+                            ผู้จำหน่าย: {po.supplier || "—"}
                           </div>
                         </td>
 
                         <td className="py-3 px-4 text-center tabular-nums font-semibold">
-                          {po.quantity} ชิ้น
+                          {po.items.map((item) => `${item.quantity} ${item.unit}`).join(" · ") || "—"}
                         </td>
 
                         <td className="py-3 px-4 text-right tabular-nums">
@@ -328,8 +327,8 @@ export function ApprovalsSection() {
                         </td>
 
                         <td className="py-3 px-4 max-w-xs text-xs">
-                          <div className="font-medium text-foreground">{po.requested_by}</div>
-                          <p className="text-muted-foreground line-clamp-1 mt-0.5">{po.reason || "สต็อกต่ำกว่าเกณฑ์"}</p>
+                          <div className="font-medium text-foreground">{po.requested_by_name}</div>
+                          <p className="text-muted-foreground line-clamp-1 mt-0.5">{po.note || "—"}</p>
                         </td>
 
                         <td className="py-3 px-4 text-center">
@@ -352,7 +351,7 @@ export function ApprovalsSection() {
                             <div className="flex items-center justify-end gap-1.5">
                               <Button
                                 size="sm"
-                                onClick={() => handleApprovePO(po.id)}
+                                onClick={() => handleApprovePO(po.po_id)}
                                 className="h-8 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
                               >
                                 <Check className="h-3.5 w-3.5 mr-1" /> อนุมัติ
@@ -360,7 +359,7 @@ export function ApprovalsSection() {
                               <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => handleRejectPO(po.id)}
+                                onClick={() => handleRejectPO(po.po_id)}
                                 className="h-8 px-2 text-xs font-medium text-red-600 hover:text-red-700 hover:bg-red-100/70 border-red-200"
                               >
                                 ปฏิเสธ
@@ -411,9 +410,9 @@ export function ApprovalsSection() {
                     const isPending = req.status === "pending";
 
                     return (
-                      <tr key={req.id} className="hover:bg-muted/30 transition-colors">
+                      <tr key={req.approval_id} className="hover:bg-muted/30 transition-colors">
                         <td className="py-3 px-4">
-                          <div className="font-mono font-semibold text-primary">{req.id}</div>
+                          <div className="font-mono font-semibold text-primary">{req.approval_id}</div>
                           <div className="text-xs text-muted-foreground mt-0.5">
                             {new Date(req.requested_at).toLocaleDateString("th-TH")}
                           </div>
@@ -422,7 +421,6 @@ export function ApprovalsSection() {
                         <td className="py-3 px-4">
                           <div className="font-semibold text-foreground">{req.name}</div>
                           <div className="text-xs text-muted-foreground font-mono">{req.emp_id}</div>
-                          <div className="text-[11px] text-muted-foreground">{req.email}</div>
                         </td>
 
                         <td className="py-3 px-4 text-xs">
@@ -432,12 +430,12 @@ export function ApprovalsSection() {
 
                         <td className="py-3 px-4">
                           <span className="inline-block px-2.5 py-0.5 rounded bg-primary/10 text-primary text-xs font-semibold border border-primary/20">
-                            {ROLE_LABEL[req.requested_role] ?? req.requested_role}
+                            {ROLE_LABEL[req.role_requested] ?? req.role_requested}
                           </span>
                         </td>
 
                         <td className="py-3 px-4 max-w-xs text-xs text-muted-foreground">
-                          {req.reason || "สำหรับปฏิบัติงานประจำวัน"}
+                          {req.note || "—"}
                         </td>
 
                         <td className="py-3 px-4 text-center">
@@ -460,7 +458,7 @@ export function ApprovalsSection() {
                             <div className="flex items-center justify-end gap-1.5">
                               <Button
                                 size="sm"
-                                onClick={() => handleApproveUser(req.id)}
+                                onClick={() => handleApproveUser(req.approval_id)}
                                 className="h-8 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
                               >
                                 <Check className="h-3.5 w-3.5 mr-1" /> อนุมัติ & ผูกสิทธิ์
@@ -468,7 +466,7 @@ export function ApprovalsSection() {
                               <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => handleRejectUser(req.id)}
+                                onClick={() => handleRejectUser(req.approval_id)}
                                 className="h-8 px-2 text-xs font-medium text-red-600 hover:text-red-700 hover:bg-red-100/70 border-red-200"
                               >
                                 ปฏิเสธ
@@ -476,7 +474,7 @@ export function ApprovalsSection() {
                             </div>
                           ) : (
                             <div className="text-xs text-muted-foreground text-right">
-                              <div>โดย: {req.reviewed_by || "Superadmin"}</div>
+                              <div>โดย: {req.approved_by || "Superadmin"}</div>
                             </div>
                           )}
                         </td>

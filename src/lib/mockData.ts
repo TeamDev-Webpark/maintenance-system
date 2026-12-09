@@ -60,11 +60,11 @@ export interface RequestDetails {
 
 export interface AssessmentReport {
   visit_date: string;
-  priority_level: Priority;
-  work_status: Status;
+  priority_level: "critical" | "hot" | "warm" | "cold";
+  work_status: "waiting-parts" | "repairable";
   repair_date_range: { start: string; end: string };
-  impact_while_waiting: "low" | "medium" | "high";
-  machine_status_while_waiting: "running" | "degraded" | "stopped";
+  impact_while_waiting: "no-impact" | "partial-impact" | "full-impact";
+  machine_status_while_waiting: "temporary-operable" | "stopped" | "limited-condition";
   result_text: string;
   temp_measure: string;
   communication_log: string;
@@ -722,6 +722,7 @@ export interface Technician {
   technician_id: string;
   name: string;
   department: string;
+  skills?: string[];
 }
 
 export const TECHNICIAN_MAP: Record<string, Technician> = {

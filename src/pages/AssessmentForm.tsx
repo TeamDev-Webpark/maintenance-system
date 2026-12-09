@@ -11,7 +11,7 @@ import {
   type StatusTimelineEvent,
   timeAgo,
 } from "@/lib/mockData";
-import { requestStore, useRequest, useRequests } from "@/lib/requestStore";
+import { requestStore, useRequest } from "@/lib/requestStore";
 import { ensureWritable } from "@/lib/trialStore";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -136,8 +136,24 @@ const toDataUrl = (file: File) =>
 const AssessmentForm = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const allRequests = useRequests();
-  const request = useRequest(id) ?? allRequests[0];
+  const request = useRequest(id);
+
+  if (!request) {
+    return (
+      <div className="min-h-screen grid place-items-center bg-background">
+        <Card className="p-6 text-center space-y-3">
+          <div className="font-semibold">ไม่พบรายการแจ้งซ่อม</div>
+          <Button onClick={() => navigate("/board")}>กลับไปที่กระดานงาน</Button>
+        </Card>
+      </div>
+    );
+  }
+
+  return <AssessmentEditor key={request.request_id} request={request} />;
+};
+
+function AssessmentEditor({ request }: { request: import("@/lib/mockData").WorkRequest }) {
+  const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [visitDate, setVisitDate] = useState(
@@ -217,7 +233,6 @@ const AssessmentForm = () => {
   };
 
   const handleSave = () => {
-    if (!request) return;
     if (!ensureWritable()) return;
     if (!resultText.trim()) {
       toast.error("กรุณากรอกผลการประเมินหน้างาน");
@@ -251,17 +266,6 @@ const AssessmentForm = () => {
     toast.success("บันทึกข้อมูลการประเมินเรียบร้อย");
     setTimeout(() => navigate("/board"), 600);
   };
-
-  if (!request) {
-    return (
-      <div className="min-h-screen grid place-items-center bg-background">
-        <Card className="p-6 text-center space-y-3">
-          <div className="font-semibold">ไม่พบรายการแจ้งซ่อม</div>
-          <Button onClick={() => navigate("/board")}>กลับไปที่กระดานงาน</Button>
-        </Card>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-background pb-36">
@@ -526,7 +530,7 @@ const AssessmentForm = () => {
       </div>
     </div>
   );
-};
+}
 
 function JobInfo({ request }: { request: import("@/lib/mockData").WorkRequest }) {
   const details = request.request_details;
@@ -640,17 +644,17 @@ function AssessmentVisitFields({
             <ShieldAlert className="h-3.5 w-3.5" /> ระดับความสำคัญของงาน
           </Label>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {[
+            {([
               { value: "critical", label: "Critical" },
               { value: "hot", label: "Hot" },
               { value: "warm", label: "Warm" },
               { value: "cold", label: "Cold" },
-            ].map((item) => (
+            ] satisfies { value: PriorityLevel; label: string }[]).map((item) => (
               <Button
                 key={item.value}
                 type="button"
                 variant={priorityLevel === item.value ? "default" : "outline"}
-                onClick={() => setPriorityLevel(item.value as PriorityLevel)}
+                onClick={() => setPriorityLevel(item.value)}
                 className="h-10 px-2"
               >
                 {item.label}

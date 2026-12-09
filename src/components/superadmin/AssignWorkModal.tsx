@@ -166,15 +166,19 @@ export default function AssignWorkModal({
   }, []);
 
   // Determine skill match with current request
-  const requestCategory = request.category || "general";
+  const requestCategory = request.category;
   const requestSummary = (request.issue_summary || "").toLowerCase();
+  const airConditioningRequest = /แอร์|ปรับอากาศ|ความเย็น|\bhvac\b/.test(requestSummary);
+
+  const matchesCategorySkill = (text: string) =>
+    ((requestCategory === "electrical" || requestCategory === "electrical-control") && /ไฟ|mdb|เบรกเกอร์|plc/.test(text)) ||
+    (requestCategory === "mechanical" && /กล|มอเตอร์|สายพาน/.test(text)) ||
+    (requestCategory === "pneumatic-hydraulic" && /ไฮดรอลิก|ระบบลม|นิวแมติก|ปั๊ม|แรงดัน/.test(text)) ||
+    (airConditioningRequest && /แอร์|hvac|ความเย็น|ปรับอากาศ/.test(text));
 
   const isSkillMatched = (tech: TeamTechnician): boolean => {
     const skillsText = (tech.skills || []).join(" ").toLowerCase() + " " + tech.role.toLowerCase();
-    if (requestCategory === "electrical" && (skillsText.includes("ไฟ") || skillsText.includes("mdb") || skillsText.includes("เบรกเกอร์"))) return true;
-    if (requestCategory === "mechanical" && (skillsText.includes("กล") || skillsText.includes("มอเตอร์") || skillsText.includes("สายพาน"))) return true;
-    if (requestCategory === "air" && (skillsText.includes("แอร์") || skillsText.includes("hvac") || skillsText.includes("ความเย็น"))) return true;
-    if (requestCategory === "hydraulic" && (skillsText.includes("ไฮดรอลิก") || skillsText.includes("ปั๊ม") || skillsText.includes("แรงดัน"))) return true;
+    if (matchesCategorySkill(skillsText)) return true;
     if (requestSummary.includes("ไฟ") && skillsText.includes("ไฟ")) return true;
     if (requestSummary.includes("แอร์") && skillsText.includes("แอร์")) return true;
     if (requestSummary.includes("เครื่อง") && skillsText.includes("กล")) return true;
@@ -669,10 +673,7 @@ export default function AssignWorkModal({
                                 ทักษะ:
                               </span>
                               {tech.skills.slice(0, 3).map((skill) => {
-                                const isSkillHighlight =
-                                  (requestCategory === "electrical" && skill.includes("ไฟ")) ||
-                                  (requestCategory === "mechanical" && skill.includes("กล")) ||
-                                  (requestCategory === "hvac" && skill.includes("แอร์"));
+                                const isSkillHighlight = matchesCategorySkill(skill.toLowerCase());
 
                                 return (
                                   <span
