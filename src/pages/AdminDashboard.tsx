@@ -1,3 +1,5 @@
+import { readInventory } from "@/lib/inventoryStorage";
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { AppNavbar } from "@/components/AppNavbar";
 import { useMemo, useState, useEffect } from "react";
 import { useNavigate, useLocation, useSearchParams, useParams } from "react-router-dom";
@@ -57,12 +59,10 @@ import {
   Technician,
   timeAgo,
   WorkRequest,
-  MOCK_SPARE_PARTS_EXTENDED,
   formatStockPrice,
   isBelowMinimum,
   stockPercentage,
   stockValue,
-  MOCK_SPARE_PART_TRANSACTIONS,
   MOCK_SPARE_PART_REQUESTS,
   SPARE_PART_CATEGORY_LABEL,
 } from "@/lib/mockData";
@@ -355,6 +355,7 @@ function PipelineSection({
   urgentJobs: WorkRequest[];
   maxPipelineCount: number;
 }) {
+  const pagination = useTablePagination(urgentJobs);
   const [viewMode, setViewMode] = useState<"bar" | "list">("bar");
   const totalJobs = statusPipeline.reduce((acc, curr) => acc + curr.count, 0);
   const activeJobs = statusPipeline.filter((s) => s.key !== "complete").reduce((acc, curr) => acc + curr.count, 0);
@@ -548,7 +549,7 @@ function PipelineSection({
                 {urgentJobs.length === 0 ? (
                   <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground text-xs">ไม่มีงานวิกฤติ / สำคัญขณะนี้</td></tr>
                 ) : (
-                  urgentJobs.map((r, i) => (
+                  pagination.rows.map((r, i) => (
                     <tr key={r.request_id} className={cn("border-b last:border-0 transition-colors hover:bg-muted/30", i % 2 !== 0 && "bg-muted/10")}>
                       <td className="px-4 py-3 font-mono text-xs text-primary">{r.request_id}</td>
                       <td className="px-4 py-3 font-medium">{r.asset_name}</td>
@@ -561,6 +562,7 @@ function PipelineSection({
                 )}
               </tbody>
             </table>
+            <TablePagination pagination={pagination} />
           </div>
         </Card>
       </section>
@@ -604,8 +606,7 @@ function SpareSection({
   navigate: (p: string) => void;
   onNavigateNav?: (key: NavKey) => void;
 }) {
-  const parts = MOCK_SPARE_PARTS_EXTENDED;
-  const transactions = MOCK_SPARE_PART_TRANSACTIONS;
+  const { parts, transactions } = readInventory();
   const out = parts.filter((p) => p.stock === 0).length;
   const low = parts.filter((p) => p.stock > 0 && isBelowMinimum(p)).length;
   const totalValue = stockValue(parts);
@@ -809,8 +810,7 @@ export default function AdminDashboard({ defaultTab }: AdminDashboardProps = {})
   const urgentJobs = useMemo(() =>
     requests
       .filter((r) => r.status !== "complete" && (r.priority === "critical" || r.priority === "high"))
-      .sort((a, b) => hoursAgo(b.reported_time) - hoursAgo(a.reported_time))
-      .slice(0, 8),
+      .sort((a, b) => hoursAgo(b.reported_time) - hoursAgo(a.reported_time)),
     [requests]);
 
   const maxPipelineCount = Math.max(...statusPipeline.map((s) => s.count), 1);

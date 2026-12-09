@@ -1,3 +1,5 @@
+import { serializeCsv } from "@/lib/csv";
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { useState, useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -58,6 +60,7 @@ export function AuditLogSection() {
       return matchSearch && matchAction && matchEntity;
     });
   }, [logs, searchTerm, actionFilter, entityFilter]);
+  const pagination = useTablePagination(filtered, JSON.stringify([searchTerm, actionFilter, entityFilter]));
 
   // Export CSV
   const handleExportCSV = () => {
@@ -65,15 +68,15 @@ export function AuditLogSection() {
     const rows = filtered.map((l) => [
       l.id,
       l.timestamp,
-      `"${l.user_name}"`,
+      l.user_name,
       l.user_role,
       l.action,
       l.entity,
       l.entity_id,
-      `"${l.details.replace(/"/g, '""')}"`,
+      l.details,
       l.ip_address,
     ]);
-    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const csv = serializeCsv([headers, ...rows]);
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -193,7 +196,7 @@ export function AuditLogSection() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((log) => {
+                pagination.rows.map((log) => {
                   const badge = ACTION_BADGE[log.action] || { bg: "bg-gray-100", text: "text-gray-700", border: "border-gray-200" };
 
                   return (
@@ -246,6 +249,7 @@ export function AuditLogSection() {
               )}
             </tbody>
           </table>
+          <TablePagination pagination={pagination} />
         </div>
       </Card>
 

@@ -1,9 +1,11 @@
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Bell, ClipboardCheck, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useRequest } from "@/lib/requestStore";
+import { getSessionUser } from "@/lib/demoAccounts";
 import { displayDate, usePlans } from "./data";
 import { DataTable } from "./ui";
 import { InspectionEntry } from "./InspectionEntry";
@@ -21,6 +23,25 @@ const emailLabels = {
   unconfigured: "รอตั้งค่าอีเมล",
   failed: "ส่งอีเมลไม่สำเร็จ",
 };
+
+function ExampleInspectionTable({ example }: { example: typeof inspectionExamples[number] }) {
+  const pagination = useTablePagination(example.items);
+  return (
+    <>
+      <div className="inspection-sheet-frame">
+        <table className="inspection-sheet" aria-label={`ตัวอย่าง ${example.name}`}>
+          <thead><tr><th scope="col">หัวข้อตรวจ</th><th scope="col">หมวด</th><th scope="col">ตัวอย่างผล</th></tr></thead>
+          <tbody>
+            {pagination.rows.map((item) => <tr key={item.topic}>
+              <th scope="row">{item.topic}</th><td>{item.group}</td><td>{item.example}</td>
+            </tr>)}
+          </tbody>
+        </table>
+      </div>
+      <TablePagination pagination={pagination} />
+    </>
+  );
+}
 
 function exampleTemplate(example: typeof inspectionExamples[number], author: string): InspectionTemplate {
   const now = new Date().toISOString();
@@ -136,16 +157,7 @@ export function PMChecksheets() {
             <summary className="cursor-pointer font-semibold">{example.tab} · {example.code} · {example.name}</summary>
             <p className="mt-2 text-sm">{example.asset} · {example.model} · {example.location}</p>
             <p className="muted mb-3">กระแสอ้างอิงในแผน {example.current} A · {example.rounds}</p>
-            <div className="inspection-sheet-frame">
-              <table className="inspection-sheet" aria-label={`ตัวอย่าง ${example.name}`}>
-                <thead><tr><th scope="col">หัวข้อตรวจ</th><th scope="col">หมวด</th><th scope="col">ตัวอย่างผล</th></tr></thead>
-                <tbody>
-                  {example.items.map((item) => <tr key={item.topic}>
-                    <th scope="row">{item.topic}</th><td>{item.group}</td><td>{item.example}</td>
-                  </tr>)}
-                </tbody>
-              </table>
-            </div>
+            <ExampleInspectionTable example={example} />
             <Button className="mt-3" type="button" variant="outline" onClick={() => setEdit(exampleTemplate(example, inspector))}>ใช้ตัวอย่างนี้</Button>
           </details>
         ))}
@@ -165,6 +177,7 @@ export function PMChecksheets() {
 }
 
 export function PMAlerts() {
+  const trial = Boolean(getSessionUser()?.trial);
   const { records } = useInspections();
   const [sendingId, setSendingId] = useState<string>();
   const alerts = records.filter((record) => record.cells.some((cell) => cell.failed));
@@ -192,7 +205,7 @@ export function PMAlerts() {
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline"><Link to={`/pm/checksheets?record=${record.id}`} onClick={() => updateInspectionRecord(record.id, { read: true })}>ดูผลตรวจและใบแจ้งซ่อม</Link></Button>
             {!record.read && <Button type="button" variant="outline" onClick={() => updateInspectionRecord(record.id, { read: true })}>ทำเครื่องหมายว่าอ่านแล้ว</Button>}
-            {record.email && record.email !== "accepted" && <Button type="button" disabled={Boolean(sendingId)} onClick={() => void retry(record)}>{sendingId === record.id ? "กำลังส่ง" : "ส่งอีเมลอีกครั้ง"}</Button>}
+            {!trial && record.email && record.email !== "accepted" && <Button type="button" disabled={Boolean(sendingId)} onClick={() => void retry(record)}>{sendingId === record.id ? "กำลังส่ง" : "ส่งอีเมลอีกครั้ง"}</Button>}
           </div>
         </article>
       ))}

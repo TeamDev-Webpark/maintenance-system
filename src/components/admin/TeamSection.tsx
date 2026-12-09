@@ -1,6 +1,7 @@
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { useState, useMemo } from "react";
 import {
-  Users, Briefcase, BarChart2, Search, Eye, ChevronLeft, ChevronRight,
+  Users, Briefcase, BarChart2, Search, Eye,
   UserCheck, ShieldCheck, Filter
 } from "lucide-react";
 import {
@@ -71,8 +72,6 @@ export default function TeamSection({ onViewDetail }: TeamSectionProps) {
   const [search, setSearch] = useState("");
   const [selectedDept, setSelectedDept] = useState("all");
   const [selectedStatus, setSelectedStatus] = useState("all");
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
 
   // Filter technicians
   const filteredTechs = useMemo(() => {
@@ -122,12 +121,7 @@ export default function TeamSection({ onViewDetail }: TeamSectionProps) {
     }));
   }, []);
 
-  // Pagination for the table
-  const totalPages = Math.ceil(filteredTechs.length / pageSize) || 1;
-  const paginatedTechs = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredTechs.slice(start, start + pageSize);
-  }, [filteredTechs, currentPage]);
+  const pagination = useTablePagination(filteredTechs, JSON.stringify([search, selectedDept, selectedStatus]));
 
   const maxRowTotal = 6; // Maximum jobs among technicians to scale the horizontal bar length
 
@@ -373,8 +367,8 @@ export default function TeamSection({ onViewDetail }: TeamSectionProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {paginatedTechs.map((tech, index) => {
-                const rank = (currentPage - 1) * pageSize + index + 1;
+              {pagination.rows.map((tech, index) => {
+                const rank = pagination.start + index + 1;
                 const total = tech.jobsStats.total;
                 // Bar length scales with total jobs
                 const barWidthPercent = Math.min(100, Math.max(25, (total / maxRowTotal) * 100));
@@ -482,8 +476,8 @@ export default function TeamSection({ onViewDetail }: TeamSectionProps) {
 
         {/* Mobile Card View (< sm) */}
         <div className="sm:hidden space-y-3">
-          {paginatedTechs.map((tech, index) => {
-            const rank = (currentPage - 1) * pageSize + index + 1;
+          {pagination.rows.map((tech, index) => {
+            const rank = pagination.start + index + 1;
             const total = tech.jobsStats.total;
 
             return (
@@ -590,47 +584,7 @@ export default function TeamSection({ onViewDetail }: TeamSectionProps) {
           })}
         </div>
 
-        {/* Table Footer with Pagination */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-border/80 mt-2">
-          <p className="text-xs text-muted-foreground">
-            แสดง {paginatedTechs.length} จากทั้งหมด {filteredTechs.length} คน
-          </p>
-
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="w-8 h-8 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              aria-label="หน้าก่อนหน้า"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-              <button
-                key={pageNum}
-                onClick={() => setCurrentPage(pageNum)}
-                className={cn(
-                  "w-8 h-8 rounded-lg text-xs font-semibold transition-all",
-                  currentPage === pageNum
-                    ? "bg-blue-600 text-white shadow-2xs"
-                    : "border border-border text-foreground hover:bg-muted"
-                )}
-              >
-                {pageNum}
-              </button>
-            ))}
-
-            <button
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
-              className="w-8 h-8 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              aria-label="หน้าถัดไป"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
+        <TablePagination pagination={pagination} />
       </Card>
     </div>
   );

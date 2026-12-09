@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import App from "@/App";
+import { toast } from "sonner";
 import { requestStore } from "@/lib/requestStore";
-import { addInspectionRecord, inspectionRequestId, readInspections, type InspectionRecord } from "@/features/maintenance/inspectionData";
+import { addInspectionRecord, inspectionRequestId, readInspections, sendInspectionEmail, type InspectionRecord } from "@/features/maintenance/inspectionData";
 
 afterEach(() => {
   cleanup();
@@ -10,7 +11,27 @@ afterEach(() => {
   sessionStorage.clear();
   requestStore.syncPMChecksheets();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   window.history.replaceState({}, "", "/");
+});
+
+it("rejects an inverted numeric range and keeps the template form open", () => {
+  const notify = vi.spyOn(toast, "error");
+  sessionStorage.setItem("fixflow_user", JSON.stringify({ role: "pm" }));
+  window.history.replaceState({}, "", "/pm/checksheets");
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "สร้าง Template" }));
+  const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
+  change("ชื่อ Template", "ตรวจแรงดัน");
+  change("หัวข้อ 1", "แรงดันต้นทาง");
+  change("ชนิดข้อมูลคอลัมน์ 1", "number");
+  change("ชื่อคอลัมน์ 1", "แรงดัน");
+  change("ค่าต่ำสุด", "20");
+  change("ค่าสูงสุด", "10");
+  fireEvent.click(screen.getByRole("button", { name: "บันทึก Template" }));
+  expect(notify).toHaveBeenCalledWith(expect.stringContaining("ช่วงค่ามาตรฐาน"));
+  expect(readInspections().templates).toHaveLength(0);
+  expect(screen.getByLabelText("ชื่อ Template")).toHaveValue("ตรวจแรงดัน");
 });
 
 it("creates a template, links it to a calendar task, and opens and emails one repair for a failed round", async () => {
@@ -116,4 +137,27 @@ it("deduplicates a daily round and permits different shifts and hours", () => {
   expect(addInspectionRecord({ ...base, id: "r4", frequency: "per_shift", period: "B" })).toBe("saved");
   expect(addInspectionRecord({ ...base, id: "r5", frequency: "hourly", period: "10:00" })).toBe("saved");
   expect(addInspectionRecord({ ...base, id: "r6", frequency: "hourly", period: "11:00" })).toBe("saved");
+});
+
+it("separates trial results and repair requests from staff and suppresses trial email", async () => {
+  const record: InspectionRecord = {
+    id: "trial-record", templateId: "t1", templateName: "Trial", machineKey: "m1", machineName: "Machine",
+    location: "", date: "2026-11-25", period: "", frequency: "daily", inspector: "PM",
+    submittedAt: "2026-11-25T03:00:00Z", priority: "high", email: "pending", note: "",
+    cells: [{ topic: "แรงดัน", column: "ผลตรวจ", value: "ไม่ผ่าน", criterion: "ผ่าน", failed: true }],
+  };
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  sessionStorage.setItem("fixflow_user", JSON.stringify({ role: "pm", trial: { code: "TRIAL-A", email: "trial@example.test" } }));
+  expect(addInspectionRecord(record)).toBe("saved");
+  requestStore.syncPMChecksheets();
+  expect(requestStore.getAll().some((request) => request.request_id === inspectionRequestId(record.id))).toBe(true);
+  await sendInspectionEmail(record);
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  sessionStorage.setItem("fixflow_user", JSON.stringify({ role: "pm", trial: { code: "TRIAL-B", email: "other@example.test" } }));
+  expect(readInspections().records).toHaveLength(0);
+  sessionStorage.setItem("fixflow_user", JSON.stringify({ role: "pm" }));
+  expect(readInspections().records).toHaveLength(0);
+  expect(requestStore.getAll().some((request) => request.request_id === inspectionRequestId(record.id))).toBe(false);
 });

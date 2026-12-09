@@ -1,3 +1,4 @@
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { AppNavbar } from "@/components/AppNavbar";
 import { useState, useMemo } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
@@ -97,6 +98,10 @@ export default function QCRecordDetail() {
   const [showSupervisorModal, setShowSupervisorModal] = useState(false);
   const [supervisorName, setSupervisorName] = useState(recordData.supervisor_approval?.approved_by || "สมบัติ รัตนวงศ์ (หัวหน้าแผนก)");
   const [supervisorComment, setSupervisorComment] = useState(recordData.supervisor_approval?.comment || "");
+
+  const hourlyPagination = useTablePagination(template?.rows ?? [], id);
+  const shiftRows = template?.shifts?.flatMap((shift) => template.rows.map((row) => ({ shift, row }))) ?? [];
+  const shiftPagination = useTablePagination(shiftRows, id);
 
   if (!schedule || !template) {
     return (
@@ -469,7 +474,7 @@ export default function QCRecordDetail() {
                 </thead>
 
                 <tbody>
-                  {template.rows.map((row, rIdx) => (
+                  {hourlyPagination.rows.map((row, rIdx) => (
                     <tr
                       key={row.row_id}
                       className={cn(
@@ -608,6 +613,7 @@ export default function QCRecordDetail() {
                   </tr>
                 </tbody>
               </table>
+              <TablePagination pagination={hourlyPagination} />
             </div>
           )}
 
@@ -651,9 +657,10 @@ export default function QCRecordDetail() {
 
                 <tbody>
                   {template.shifts?.map((shift) => {
+                    const visibleRows = shiftPagination.rows.filter((item) => item.shift === shift);
                     const shiftSign = recordData.shift_signoffs?.[shift.shift_id];
 
-                    return template.rows.map((row, rIdx) => {
+                    return visibleRows.map(({ row }, rIdx) => {
                       const isFirstRowOfShift = rIdx === 0;
 
                       return (
@@ -661,13 +668,13 @@ export default function QCRecordDetail() {
                           key={`${shift.shift_id}_${row.row_id}`}
                           className={cn(
                             "border-b border-slate-300 hover:bg-slate-50/70 transition-colors",
-                            rIdx === template.rows.length - 1 && "border-b-2 border-slate-800"
+                            rIdx === visibleRows.length - 1 && "border-b-2 border-slate-800"
                           )}
                         >
                           {/* Shift Label (Spanned across rows) */}
                           {isFirstRowOfShift && (
                             <td
-                              rowSpan={template.rows.length}
+                              rowSpan={visibleRows.length}
                               className="p-1 sm:p-2 text-center font-black text-xs sm:text-sm border-r-2 border-slate-700 bg-slate-100 text-slate-900 select-none align-middle w-12 sm:w-16 min-w-[48px] sm:min-w-[64px]"
                             >
                               <div className="font-bold text-sm sm:text-base">{shift.name.replace("SHIFT ", "")}</div>
@@ -726,7 +733,7 @@ export default function QCRecordDetail() {
                           {/* Inspector column for this shift */}
                           {isFirstRowOfShift && (
                             <td
-                              rowSpan={template.rows.length}
+                              rowSpan={visibleRows.length}
                               onClick={() => handleSignShift(shift.shift_id)}
                               className="p-2 text-center border-l border-slate-700 bg-amber-50/30 hover:bg-amber-100 cursor-pointer align-middle transition-colors"
                               title="คลิกเพื่อลงลายมือชื่อผู้ตรวจประจำกะ"
@@ -751,6 +758,7 @@ export default function QCRecordDetail() {
                   })}
                 </tbody>
               </table>
+              <TablePagination pagination={shiftPagination} />
             </div>
           )}
 

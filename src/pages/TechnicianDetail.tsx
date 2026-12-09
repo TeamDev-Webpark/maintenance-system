@@ -1,3 +1,4 @@
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { useState, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -126,6 +127,7 @@ export default function TechnicianDetail({
       return matchSearch && matchStatus;
     });
   }, [jobs, jobSearch, jobStatusFilter]);
+  const pagination = useTablePagination(filteredJobs, JSON.stringify([jobSearch, jobStatusFilter]));
 
   // For Anont in Image 2, the total is exactly 6 jobs (2 assigned, 1 done, 3 inProgress)
   const assignedCount = tech.id === "TECH004" ? 2 : tech.jobsStats.assigned;
@@ -600,10 +602,10 @@ export default function TechnicianDetail({
                     </td>
                   </tr>
                 ) : (
-                  filteredJobs.map((job, idx) => (
+                  pagination.rows.map((job, idx) => (
                     <tr key={job.id} className="hover:bg-muted/30 transition-colors">
                       <td className="py-3 px-3 text-center font-bold text-foreground tabular-nums">
-                        {idx + 1}
+                        {pagination.start + idx + 1}
                       </td>
 
                       <td className="py-3 px-3 font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200">
@@ -658,6 +660,7 @@ export default function TechnicianDetail({
                 )}
               </tbody>
             </table>
+            <TablePagination pagination={pagination} />
           </div>
 
           {/* Mobile Jobs Card View (< sm) */}
@@ -667,7 +670,7 @@ export default function TechnicianDetail({
                 ไม่พบรายการงานตามเงื่อนไขที่ค้นหา
               </div>
             ) : (
-              filteredJobs.map((job, idx) => (
+              pagination.rows.map((job, idx) => (
                 <div
                   key={job.id}
                   className="p-3.5 rounded-xl border border-border bg-card shadow-2xs space-y-2.5"
@@ -675,7 +678,7 @@ export default function TechnicianDetail({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="w-5 h-5 rounded-md bg-muted text-muted-foreground font-bold text-[10px] flex items-center justify-center">
-                        #{idx + 1}
+                        #{pagination.start + idx + 1}
                       </span>
                       <span className="font-mono text-xs font-bold text-slate-800 dark:text-slate-200">
                         {job.id}
@@ -720,6 +723,7 @@ export default function TechnicianDetail({
                 </div>
               ))
             )}
+            <TablePagination pagination={pagination} />
           </div>
 
           {/* Footer */}

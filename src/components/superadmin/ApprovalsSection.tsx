@@ -1,3 +1,4 @@
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { useState, useMemo } from "react";
 import {
   ShieldCheck, ShoppingCart, UserCheck, CheckCircle2, XCircle, Clock,
@@ -31,6 +32,7 @@ export function ApprovalsSection() {
       return po.status === filterStatus;
     });
   }, [purchaseOrders, filterStatus]);
+  const purchasePagination = useTablePagination(filteredPOs, JSON.stringify([filterStatus]));
 
   // Filtered User Approvals
   const filteredUsers = useMemo(() => {
@@ -39,6 +41,7 @@ export function ApprovalsSection() {
       return u.status === filterStatus;
     });
   }, [userRequests, filterStatus]);
+  const userPagination = useTablePagination(filteredUsers, JSON.stringify([filterStatus]));
 
   // KPIs
   const pendingPOCount = purchaseOrders.filter((p) => p.status === "pending").length;
@@ -294,7 +297,7 @@ export function ApprovalsSection() {
                     </td>
                   </tr>
                 ) : (
-                  filteredPOs.map((po) => {
+                  purchasePagination.rows.map((po) => {
                     const isPending = po.status === "pending";
 
                     return (
@@ -375,6 +378,7 @@ export function ApprovalsSection() {
                 )}
               </tbody>
             </table>
+            <TablePagination pagination={purchasePagination} />
           </div>
         </Card>
       )}
@@ -403,7 +407,7 @@ export function ApprovalsSection() {
                     </td>
                   </tr>
                 ) : (
-                  filteredUsers.map((req) => {
+                  userPagination.rows.map((req) => {
                     const isPending = req.status === "pending";
 
                     return (
@@ -482,6 +486,7 @@ export function ApprovalsSection() {
                 )}
               </tbody>
             </table>
+            <TablePagination pagination={userPagination} />
           </div>
         </Card>
       )}

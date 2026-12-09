@@ -314,6 +314,7 @@ const RequestForm = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const cameraAttemptRef = useRef(0);
   const rafRef = useRef<number | null>(null);
   const detectorRef = useRef<QRDetector | null>(null);
 
@@ -539,14 +540,7 @@ const RequestForm = () => {
     // The second click of a double-click on step 3's "ถัดไป" lands on "ส่งใบแจ้งซ่อม" in the same spot.
     if (Date.now() - stepEnteredAtRef.current < SUBMIT_GUARD_MS) return;
     if (!ensureWritable()) return;
-    if (
-      !assetId.trim() ||
-      !assetType.trim() ||
-      !machineNumber.trim() ||
-      (registeredMachineId
-        ? ![machineZone, locationBuilding, locationFloor, locationLine].some((value) => value.trim())
-        : ![machineZone, locationBuilding, locationFloor, locationLine].every((value) => value.trim()))
-    ) {
+    if (!machineComplete) {
       notify.error("กรุณากรอกข้อมูลเครื่องจักรให้ครบ (หรือสแกน QR)");
       return;
     }
@@ -624,6 +618,7 @@ const RequestForm = () => {
       return;
     }
 
+    setRegisteredMachineId("");
     setQrManualInput(selected.qr_code);
     setAssetId(selected.asset_id);
     setAssetType(selected.asset_type);
@@ -646,6 +641,7 @@ const RequestForm = () => {
   };
 
   const stopCamera = () => {
+    cameraAttemptRef.current += 1;
     if (rafRef.current) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -660,6 +656,7 @@ const RequestForm = () => {
       streamRef.current = null;
     }
     detectorRef.current = null;
+    setCameraLoading(false);
     setCameraReady(false);
   };
 
@@ -738,6 +735,7 @@ const RequestForm = () => {
 
   const openCameraScanner = async (preferredCameraId?: string) => {
     stopCamera();
+    const attempt = cameraAttemptRef.current;
     setCameraError("");
     setCameraLoading(true);
 
@@ -748,15 +746,19 @@ const RequestForm = () => {
 
     if (!isSecure) {
       setCameraError("ต้องเปิดผ่าน HTTPS หรือ localhost จึงจะใช้กล้องได้");
+      setCameraLoading(false);
       setCameraOpen(true);
       return;
     }
 
-    const legacyGetUserMedia =
-      navigator.getUserMedia ||
-      (navigator as Navigator & { webkitGetUserMedia?: LegacyGetUserMedia }).webkitGetUserMedia ||
-      (navigator as Navigator & { mozGetUserMedia?: LegacyGetUserMedia }).mozGetUserMedia ||
-      (navigator as Navigator & { msGetUserMedia?: LegacyGetUserMedia }).msGetUserMedia;
+    const legacyNavigator = navigator as Navigator & {
+      getUserMedia?: LegacyGetUserMedia;
+      webkitGetUserMedia?: LegacyGetUserMedia;
+      mozGetUserMedia?: LegacyGetUserMedia;
+      msGetUserMedia?: LegacyGetUserMedia;
+    };
+    const legacyGetUserMedia = legacyNavigator.getUserMedia || legacyNavigator.webkitGetUserMedia ||
+      legacyNavigator.mozGetUserMedia || legacyNavigator.msGetUserMedia;
 
     const getStream = (constraints: MediaStreamConstraints) => {
       if (navigator.mediaDevices?.getUserMedia) {
@@ -764,7 +766,7 @@ const RequestForm = () => {
       }
       if (legacyGetUserMedia) {
         return new Promise<MediaStream>((resolve, reject) => {
-          legacyGetUserMedia(
+          legacyGetUserMedia.call(navigator,
             constraints,
             (stream) => resolve(stream),
             (error) => reject(error),
@@ -776,6 +778,7 @@ const RequestForm = () => {
 
     if (!navigator.mediaDevices?.getUserMedia && !legacyGetUserMedia) {
       setCameraError("เบราว์เซอร์นี้ไม่รองรับการเข้าถึงกล้อง");
+      setCameraLoading(false);
       setCameraOpen(true);
       return;
     }
@@ -794,15 +797,21 @@ const RequestForm = () => {
         stream = await getStream({
           video: preferredConstraints,
         });
-      } catch {
+      } catch (error) {
+        const name = (error as DOMException | undefined)?.name;
+        if (attempt !== cameraAttemptRef.current || name === "NotAllowedError" || name === "PermissionDeniedError") throw error;
         // Fallback for devices/browsers that cannot satisfy facingMode constraint.
         stream = await getStream({ video: true });
       }
 
+      if (attempt !== cameraAttemptRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      streamRef.current = stream;
       detectorRef.current = DetectorCtor
         ? new DetectorCtor({ formats: ["qr_code"] })
         : null;
-      streamRef.current = stream;
       setCameraOpen(true);
       void refreshCameraDevices();
 
@@ -814,13 +823,21 @@ const RequestForm = () => {
 
       setTimeout(() => {
         const video = videoRef.current;
-        if (!video || !streamRef.current) return;
-        video.srcObject = streamRef.current;
-        void video.play();
-        setCameraReady(true);
-        void scanFrame();
+        if (!video || attempt !== cameraAttemptRef.current) return;
+        video.srcObject = stream;
+        void video.play().then(() => {
+          if (attempt !== cameraAttemptRef.current) return;
+          setCameraReady(true);
+          void scanFrame();
+        }).catch(() => {
+          if (attempt !== cameraAttemptRef.current) return;
+          stopCamera();
+          setCameraError("ไม่สามารถแสดงภาพจากกล้องได้ กรุณาลองใหม่");
+        });
       }, 0);
     } catch (error) {
+      if (attempt !== cameraAttemptRef.current) return;
+      stopCamera();
       const domError = error as DOMException | undefined;
       if (domError?.name === "NotAllowedError" || domError?.name === "PermissionDeniedError") {
         setCameraError("ไม่สามารถเปิดกล้องได้ กรุณาอนุญาตสิทธิ์กล้องในเบราว์เซอร์");
@@ -833,7 +850,7 @@ const RequestForm = () => {
       }
       setCameraOpen(true);
     } finally {
-      setCameraLoading(false);
+      if (attempt === cameraAttemptRef.current) setCameraLoading(false);
     }
   };
 
@@ -871,7 +888,11 @@ const RequestForm = () => {
     { id: "line", label: "ไลน์ผลิต", value: locationLine, set: setLocationLine, placeholder: "เช่น Line 3" },
   ];
 
-  const machineComplete = machineFields.every((f) => f.value.trim());
+  const hasLocation = [machineZone, locationBuilding, locationFloor, locationLine].some((value) => value.trim());
+  const requiresMachineField = (id: string) =>
+    !registeredMachineId || !["machine_zone", "building", "floor", "line"].includes(id);
+  const machineComplete = machineFields.every(({ id, value }) => !requiresMachineField(id) || value.trim())
+    && (!registeredMachineId || hasLocation);
   const step2Errors = {
     category: !category,
     issueMessage: !issueMessage.trim(),
@@ -1254,6 +1275,7 @@ const RequestForm = () => {
                         type="button"
                         size="lg"
                         className="h-12 px-7 text-base font-semibold"
+                        disabled={cameraLoading}
                         onClick={() => void openCameraScanner()}
                       >
                         <Camera className="h-5 w-5" />
@@ -1383,17 +1405,19 @@ const RequestForm = () => {
                       </div>
                       <div className="grid sm:grid-cols-3 gap-4">
                         {machineFields.map((f) => {
-                          const invalid = showErrors && !f.value.trim();
+                          const required = requiresMachineField(f.id);
+                          const invalid = showErrors && !f.value.trim() && (required || (f.id === "machine_zone" && !hasLocation));
                           return (
                             <div key={f.id} className="space-y-1.5">
                               <Label htmlFor={f.id} className="font-semibold">
-                                {f.label} <span className="text-destructive">*</span>
+                                {f.label} {(required || (f.id === "machine_zone" && !hasLocation)) && <span className="text-destructive">*</span>}
                               </Label>
                               <Input
                                 id={f.id}
                                 value={f.value}
                                 onChange={(e) => {
                                   f.set(e.target.value);
+                                  if (required) setRegisteredMachineId("");
                                   setMachineSource("manual");
                                 }}
                                 placeholder={f.placeholder}

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { requestStore } from "@/lib/requestStore";
+import { getSessionUser } from "@/lib/demoAccounts";
 import { machines, today, type Plan } from "./data";
 import { MachinePicker } from "./ui";
 import { addInspectionRecord, assessCell, frequencies, inspectionSections, sendInspectionEmail, shifts, type InspectionColumn, type InspectionRecord, type InspectionTemplate } from "./inspectionData";
@@ -75,7 +76,7 @@ export function InspectionEntry({ template, plan, inspector, inspectorId, onSave
       period: template.frequency === "hourly" ? hour : template.frequency === "per_shift" ? shift : "",
       frequency: template.frequency, priority: template.priority, inspector: inspectorName.trim(), inspectorId,
       submittedAt: new Date().toISOString(), cells: cells.map(({ cell }) => cell), note: note.trim(),
-      email: hasFailure && template.priority !== "medium" ? "pending" : undefined,
+      email: hasFailure && template.priority !== "medium" && !getSessionUser()?.trial ? "pending" : undefined,
     };
     const result = addInspectionRecord(record);
     if (result !== "saved") {

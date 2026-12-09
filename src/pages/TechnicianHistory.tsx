@@ -1,3 +1,5 @@
+import { serializeCsv } from "@/lib/csv";
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -328,15 +330,15 @@ export default function TechnicianHistory({ embedded = false }: TechnicianHistor
     const rows = filtered.map((r) => [
       r.reported_time.split("T")[0],
       r.request_id,
-      `"${r.asset_name.replace(/"/g, '""')}"`,
-      `"${r.asset_location.replace(/"/g, '""')}"`,
-      `"${(CATEGORY_LABEL as Record<string, string>)[r.category] ?? r.category}"`,
-      `"${r.tech_name}"`,
-      `"${STATUS_LABEL[r.status]}"`,
+      r.asset_name,
+      r.asset_location,
+      (CATEGORY_LABEL as Record<string, string>)[r.category] ?? r.category,
+      r.tech_name,
+      STATUS_LABEL[r.status],
       r.duration_hours > 0 ? r.duration_hours.toFixed(1) : "-",
-      `"${r.spare_names.length > 0 ? r.spare_names.join(", ").replace(/"/g, '""') : "-"}"`,
+      r.spare_names.length > 0 ? r.spare_names.join(", ") : "-",
     ]);
-    const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((row) => row.join(","))].join("\n");
+    const csvContent = "\uFEFF" + serializeCsv([headers, ...rows]);
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -368,6 +370,7 @@ export default function TechnicianHistory({ embedded = false }: TechnicianHistor
       return matchSearch && matchTech && matchCat && matchStatus;
     });
   }, [allRows, search, techFilter, categoryFilter, statusFilter]);
+  const pagination = useTablePagination(filtered, JSON.stringify([search, techFilter, categoryFilter, statusFilter]));
 
   // KPIs
   const kpi = useMemo(() => {
@@ -647,7 +650,7 @@ export default function TechnicianHistory({ embedded = false }: TechnicianHistor
                         </td>
                       </tr>
                     ) : (
-                      filtered.map((row, i) => (
+                      pagination.rows.map((row, i) => (
                         <tr
                           key={row.request_id}
                           className={cn(
@@ -717,6 +720,7 @@ export default function TechnicianHistory({ embedded = false }: TechnicianHistor
                     )}
                   </tbody>
                 </table>
+                <TablePagination pagination={pagination} />
               </div>
 
               {/* Mobile Card List (< sm) */}
@@ -726,7 +730,7 @@ export default function TechnicianHistory({ embedded = false }: TechnicianHistor
                     ไม่พบรายการที่ตรงกับเงื่อนไข
                   </div>
                 ) : (
-                  filtered.map((row) => (
+                  pagination.rows.map((row) => (
                     <div key={row.request_id} className="p-3.5 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-mono text-xs text-primary font-bold">{row.request_id}</span>
@@ -762,6 +766,7 @@ export default function TechnicianHistory({ embedded = false }: TechnicianHistor
                     </div>
                   ))
                 )}
+                <TablePagination pagination={pagination} />
               </div>
             </Card>
           </div>

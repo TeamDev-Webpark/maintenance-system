@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { getSessionUser, type Role } from "./demoAccounts";
+import { getSessionUser, TRIAL_ROLES, type Role } from "./demoAccounts";
 import { signInLimiter } from "./signInLimiter";
 
 // รหัสทดลองใช้ผูกกับอีเมลผู้ทดลอง (คนนอกองค์กร) — เก็บใน localStorage สำหรับเดโมเท่านั้น
@@ -245,6 +245,7 @@ export const trialStore = {
 
   /** ผู้ทดลองเลือกบทบาท — บันทึกได้เฉพาะรหัสที่ยังใช้งานได้ คืน false ถ้าหมดอายุ/หยุด/ยกเลิกแล้ว */
   recordRole(code: string, role: Role, now = new Date()): boolean {
+    if (!TRIAL_ROLES.includes(role)) return false;
     return Boolean(
       update(code, (k) =>
         keyStatus(k, now.getTime()) === "active"
@@ -389,7 +390,7 @@ export const trialStore = {
         const k = started(base("kan@northpack.co.th", "นอร์ทแพ็ค (ตัวอย่าง)", 4 * DAY_MS), 3 * DAY_MS, ["requester"]);
         return { ...k, pausedAt: iso(-HOUR), pausedRemainingMs: 4 * DAY_MS, log: [{ at: iso(-HOUR), kind: "paused" as const }, ...k.log] };
       })(),
-      { ...started(base("tee@chonauto.co.th", "ชลออโต้ (ตัวอย่าง)", 14 * DAY_MS), 13 * DAY_MS, ["qc", "admin"]), expiresAt: iso(-DAY_MS) },
+      { ...started(base("tee@chonauto.co.th", "ชลออโต้ (ตัวอย่าง)", 14 * DAY_MS), 13 * DAY_MS, ["pm", "admin"]), expiresAt: iso(-DAY_MS) },
       { ...base("ann@riverprint.co.th", "ริเวอร์พริ้นท์ (ตัวอย่าง)", 2 * DAY_MS), revokedAt: iso(-DAY_MS) },
     ];
     const emails = new Set(state.keys.map((k) => k.email));

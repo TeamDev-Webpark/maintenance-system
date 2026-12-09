@@ -31,7 +31,9 @@ export const ROLE_LABEL: Record<Role, string> = {
 };
 
 /** บทบาทที่ผู้ทดลองใช้ (คนนอก) เลือกเข้าไปลองได้ — Superadmin สงวนไว้สำหรับผู้ให้บริการ */
-export const TRIAL_ROLES: Role[] = ["technician", "requester", "admin", "qc", "executive"];
+export const TRIAL_ROLES: Role[] = ["technician", "requester", "admin", "pm", "executive"];
+
+export const PREVIEW_ROLES: Role[] = [...TRIAL_ROLES, "qc"];
 
 /** รหัสผ่านของบัญชีพนักงานเดโมทุกบัญชี */
 export const DEMO_PASSWORD = "demo1234";
@@ -97,4 +99,10 @@ export function getSessionUser(): SessionUser | null {
   } catch {
     return null;
   }
+}
+
+/** Keeps data from a trial key separate from the existing staff demo data. */
+export function scopedDemoKey(key: string): string {
+  const trial = getSessionUser()?.trial;
+  return trial ? `${key}:trial:${encodeURIComponent(trial.code)}` : key;
 }

@@ -1,3 +1,4 @@
+import { readInventory } from "@/lib/inventoryStorage";
 import { usePlans } from "@/features/maintenance/data";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -15,7 +16,6 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
-  MOCK_SPARE_PARTS_EXTENDED,
   MOCK_PURCHASE_ORDERS,
   MOCK_SPARE_PART_REQUESTS,
   MOCK_USER_APPROVAL_REQUESTS,
@@ -117,6 +117,7 @@ export default function ExecutiveDashboard() {
   const navigate = useNavigate();
   const requests = useRequests();
   const [plans] = usePlans();
+  const { parts } = readInventory();
 
   const kpi = useMemo(() => {
     const total = requests.length;
@@ -128,10 +129,10 @@ export default function ExecutiveDashboard() {
     const pendingApproval = MOCK_USER_APPROVAL_REQUESTS.filter((a) => a.status === "pending").length;
     const currentMonthCost = MONTHLY_TREND[MONTHLY_TREND.length - 1].cost;
     const budgetUsed = Math.round((currentMonthCost / BUDGET) * 100);
-    const spareOutOfStock = MOCK_SPARE_PARTS_EXTENDED.filter((p) => p.stock === 0).length;
+    const spareOutOfStock = parts.filter((p) => p.stock === 0).length;
     const pmCompleted = plans.filter((plan) => plan.status === "done").length;
     return { total, critical, complete, overdue, completionRate, pendingPO, pendingApproval, currentMonthCost, budgetUsed, spareOutOfStock, pmCompleted };
-  }, [requests, plans]);
+  }, [requests, plans, parts]);
 
   const categoryBreakdown = useMemo(() => {
     const map: Record<string, number> = {};
@@ -143,11 +144,11 @@ export default function ExecutiveDashboard() {
 
   // Top spare parts by cost
   const topSpares = useMemo(() =>
-    MOCK_SPARE_PARTS_EXTENDED.filter((part) => part.unit_price !== null)
+    parts.filter((part) => part.unit_price !== null)
       .sort((a, b) => (b.stock * b.unit_price) - (a.stock * a.unit_price))
       .slice(0, 5)
       .map((p) => ({ name: p.name.length > 20 ? p.name.slice(0, 20) + "…" : p.name, value: p.stock * p.unit_price })),
-    []
+    [parts]
   );
 
   return (

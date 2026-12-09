@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { accountFor, getSessionUser, ROLE_HOME, ROLE_LABEL, SESSION_KEY, TRIAL_ROLES } from "@/lib/demoAccounts";
+import { accountFor, getSessionUser, ROLE_HOME, ROLE_LABEL, SESSION_KEY, PREVIEW_ROLES } from "@/lib/demoAccounts";
 import { formatThaiDateTime, trialRemaining, useCurrentTrial, type TrialKey, type TrialRemaining } from "@/lib/trialStore";
 
 /** เวลาทดลองใช้ที่เหลือของผู้ใช้ที่ล็อกอินอยู่ (ไม่ใช่ผู้ทดลอง หรือใช้ไม่ได้แล้ว → undefined) */
@@ -83,7 +83,7 @@ export function AppNavbar({
   const details = `${id} · ${department}`;
   const previewRole = (nextRole: Role) => {
     const current = getSessionUser();
-    if (current?.role !== "superadmin" || current.trial || !TRIAL_ROLES.includes(nextRole)) return;
+    if (current?.role !== "superadmin" || current.trial || !PREVIEW_ROLES.includes(nextRole)) return;
     const account = accountFor(nextRole, current.orgId ?? "org-a");
     sessionStorage.setItem(SESSION_KEY, JSON.stringify({
       ...account,
@@ -182,7 +182,7 @@ export function AppNavbar({
                       เปลี่ยนบทบาท
                       <ChevronDown aria-hidden="true" className="ml-auto h-4 w-4" />
                     </summary>
-                    {TRIAL_ROLES.map((nextRole) => (
+                    {PREVIEW_ROLES.map((nextRole) => (
                       <button key={nextRole} type="button" onClick={() => previewRole(nextRole)} className="block w-full rounded-md py-2 pl-8 pr-2 text-left hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                         {ROLE_LABEL[nextRole]}
                       </button>

@@ -83,7 +83,7 @@ const TrialRolePicker = () => {
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
-          {ROLE_CARDS.map((r) => {
+          {ROLE_CARDS.filter((r) => r.role !== "qc").map((r) => {
             const allowed = TRIAL_ROLES.includes(r.role);
             const last = key.lastRole === r.role;
             return (

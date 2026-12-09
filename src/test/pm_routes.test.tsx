@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import App from "@/App";
+import { machines } from "@/features/maintenance/data";
 
 afterEach(() => {
   cleanup();
@@ -10,6 +11,23 @@ afterEach(() => {
 });
 
 describe("PM workflow in FixFlow", () => {
+  it("shows 20 machine rows per page and searches the full register", () => {
+    sessionStorage.setItem("fixflow_user", JSON.stringify({ role: "pm" }));
+    window.history.replaceState({}, "", "/pm/machines");
+    render(<App />);
+
+    const rows = () => within(screen.getByRole("table", { name: "ทะเบียนเครื่องจักร" })).getAllByRole("row");
+    expect(rows()).toHaveLength(21);
+    fireEvent.click(screen.getByRole("button", { name: "หน้าถัดไป" }));
+    expect(rows()[1]).toHaveTextContent(machines[20].name);
+
+    const search = screen.getByRole("searchbox", { name: "ค้นหารหัส ชื่อ หรือสถานที่" });
+    fireEvent.change(search, { target: { value: machines[0].code || machines[0].name } });
+    expect(rows()[1]).toHaveTextContent(machines[0].name);
+    fireEvent.change(search, { target: { value: "" } });
+    expect(rows()[1]).toHaveTextContent(machines[0].name);
+  });
+
   it("signs in as PM, reschedules an imported task, and restores it after reload", () => {
     window.history.replaceState({}, "", "/admin");
     const app = render(<App />);

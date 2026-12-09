@@ -1,3 +1,4 @@
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -83,6 +84,16 @@ function FillView({
   onClose: () => void;
   onSubmit: (rec: ChecksheetRecord) => void;
 }) {
+  const grouped = new Map<string, ChecksheetItem[]>();
+  for (const item of template.items) {
+    const group = item.group ?? 'ทั่วไป';
+    const items = grouped.get(group) ?? [];
+    items.push(item);
+    grouped.set(group, items);
+  }
+  const entryPagination = useTablePagination([...grouped.values()].flat(), template.template_id);
+  const visibleItems = new Set(entryPagination.rows);
+
   const [values, setValues] = useState<ChecksheetCellValue[]>([]);
   const [note, setNote] = useState('');
   const [shift, setShift] = useState<'A' | 'B' | 'C'>('A');
@@ -133,12 +144,6 @@ function FillView({
     </div>
   );
 
-  const grouped: Record<string, ChecksheetItem[]> = {};
-  for (const item of template.items) {
-    const g = item.group ?? 'ทั่วไป';
-    if (!grouped[g]) grouped[g] = [];
-    grouped[g].push(item);
-  }
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/40 backdrop-blur-[2px] animate-in fade-in duration-200">
@@ -192,14 +197,14 @@ function FillView({
                     </tr>
                   </thead>
                   <tbody>
-                    {Object.entries(grouped).map(([group, items]) => (
+                    {[...grouped].filter(([, items]) => items.some((item) => visibleItems.has(item))).map(([group, items]) => (
                       <React.Fragment key={`g-frag-${group}`}>
                         <tr key={`g-${group}`} className="bg-muted/30">
                           <td colSpan={template.columns.length + 1} className="px-3 py-1.5 text-xs font-bold text-muted-foreground uppercase tracking-wider">
                             {group}
                           </td>
                         </tr>
-                        {items.map((item, idx) => {
+                        {items.filter((item) => visibleItems.has(item)).map((item, idx) => {
                           const rowBg = idx % 2 === 0 ? '' : 'bg-muted/10';
                           return (
                             <tr key={item.item_id} className={cn('border-b hover:bg-muted/20 transition-colors', rowBg)}>
@@ -267,6 +272,7 @@ function FillView({
                     ))}
                   </tbody>
                 </table>
+                <TablePagination pagination={entryPagination} />
               </div>
             </Card>
 
@@ -504,6 +510,7 @@ export default function Checksheet({ embedded = false, onBack }: ChecksheetProps
   const navigate = useNavigate();
   const [templates, setTemplates] = useState<ChecksheetTemplate[]>(MOCK_CHECKSHEET_TEMPLATES);
   const [records, setRecords] = useState<ChecksheetRecord[]>(MOCK_CHECKSHEET_RECORDS);
+  const pagination = useTablePagination(records);
   const [fillTarget, setFillTarget] = useState<ChecksheetTemplate | null>(null);
   const [editTarget, setEditTarget] = useState<ChecksheetTemplate | null | undefined>(undefined);
   const [activeTab, setActiveTab] = useState<'templates' | 'records'>('templates');
@@ -658,7 +665,7 @@ export default function Checksheet({ embedded = false, onBack }: ChecksheetProps
                   </tr>
                 </thead>
                 <tbody>
-                  {records.map((rec, i) => (
+                  {pagination.rows.map((rec, i) => (
                     <tr key={rec.record_id} className={cn('border-b last:border-0 transition-colors hover:bg-muted/30', i % 2 !== 0 && 'bg-muted/10')}>
                       <td className="px-4 py-3">
                         <p className="font-mono text-xs text-primary">{rec.record_id}</p>
@@ -678,6 +685,7 @@ export default function Checksheet({ embedded = false, onBack }: ChecksheetProps
                   ))}
                 </tbody>
               </table>
+              <TablePagination pagination={pagination} />
             </div>
           </Card>
         )}

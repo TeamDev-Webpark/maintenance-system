@@ -1,3 +1,4 @@
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { AppNavbar } from "@/components/AppNavbar";
 import React, { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
@@ -117,6 +118,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
       return matchSearch && matchStatus && matchPriority && matchCategory;
     });
   }, [requests, searchTerm, statusFilter, priorityFilter, categoryFilter]);
+  const pagination = useTablePagination(filteredRequests, JSON.stringify([searchTerm, statusFilter, priorityFilter, categoryFilter]));
 
   // Statistics
   const stats = useMemo(() => {
@@ -435,7 +437,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
               ไม่พบข้อมูลงานซ่อมที่ตรงกับเงื่อนไข
             </Card>
           ) : (
-            filteredRequests.map((req) => {
+            pagination.rows.map((req) => {
               const techInfo = req.assigned_to ? TECHNICIAN_MAP[req.assigned_to] : null;
               const statusStyle = STATUS_BADGE[req.status] || { bg: "bg-gray-50", text: "text-gray-700", border: "border-gray-200" };
               const priorityStyle = PRIORITY_BADGE[req.priority] || PRIORITY_BADGE.medium;
@@ -524,6 +526,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
               );
             })
           )}
+          <TablePagination pagination={pagination} />
         </div>
 
         {/* On iPad and Desktop (>= 768px): Table view or Cards Grid */}
@@ -563,7 +566,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                         </td>
                       </tr>
                     ) : (
-                      filteredRequests.map((req) => {
+                      pagination.rows.map((req) => {
                         const techInfo = req.assigned_to ? TECHNICIAN_MAP[req.assigned_to] : null;
                         const statusStyle = STATUS_BADGE[req.status] || { bg: "bg-gray-50", text: "text-gray-700", border: "border-gray-200" };
                         const priorityStyle = PRIORITY_BADGE[req.priority] || PRIORITY_BADGE.medium;
@@ -690,12 +693,13 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                     )}
                   </tbody>
                 </table>
+                <TablePagination pagination={pagination} />
               </div>
             </Card>
           ) : (
             /* iPad & Desktop Grid View */
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredRequests.map((req) => {
+              {pagination.rows.map((req) => {
                 const techInfo = req.assigned_to ? TECHNICIAN_MAP[req.assigned_to] : null;
                 const statusStyle = STATUS_BADGE[req.status] || { bg: "bg-gray-50", text: "text-gray-700", border: "border-gray-200" };
                 const priorityStyle = PRIORITY_BADGE[req.priority] || PRIORITY_BADGE.medium;
@@ -761,6 +765,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                   </Card>
                 );
               })}
+              <TablePagination pagination={pagination} />
             </div>
           )}
         </div>

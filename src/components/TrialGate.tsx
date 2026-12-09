@@ -4,7 +4,7 @@ import { Ban, LogOut, PauseCircle, TimerOff } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { SESSION_KEY } from "@/lib/demoAccounts";
+import { SESSION_KEY, TRIAL_ROLES } from "@/lib/demoAccounts";
 import { formatThaiDateTime, trialRemaining, useCurrentTrial, type CurrentTrialStatus } from "@/lib/trialStore";
 
 /** โครงหน้าเต็มจอสำหรับข้อความเรื่องสิทธิ์ทดลองใช้ */
@@ -101,8 +101,8 @@ export function TrialGate() {
   // ไม่ได้ล็อกอิน (พิมพ์ path ตรง ๆ) → กลับหน้าเข้าสู่ระบบ
   if (status === "none") return user?.role ? <Outlet /> : <Navigate to="/" replace />;
   if (status !== "active") return <TrialEndedScreen status={status} />;
-  // ผู้ทดลองเข้า Superadmin ไม่ได้ หรือยังไม่เลือกบทบาท
-  if (!user?.role || user.role === "superadmin") return <Navigate to="/trial/roles" replace />;
+  // ผู้ทดลองต้องเลือกบทบาทที่เปิดให้ทดลอง
+  if (!user?.role || !TRIAL_ROLES.includes(user.role)) return <Navigate to="/trial/roles" replace />;
   // เวลาที่เหลือแสดงเป็นป้ายบนปุ่มโปรไฟล์ใน AppNavbar
   return <Outlet />;
 }

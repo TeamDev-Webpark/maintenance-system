@@ -1,3 +1,6 @@
+import { inventoryTransaction, readInventory, saveInventory, type Inventory } from "@/lib/inventoryStorage";
+import { toast } from "sonner";
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { AppNavbar } from "@/components/AppNavbar";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -35,12 +38,10 @@ import {
 import { cn } from "@/lib/utils";
 import { matches } from "@/features/maintenance/data";
 import {
-  MOCK_SPARE_PARTS_EXTENDED,
   formatStockPrice,
   isBelowMinimum,
   stockPercentage,
   stockValue,
-  MOCK_SPARE_PART_TRANSACTIONS,
   SPARE_PART_CATEGORY_LABEL,
   SparePartExtended,
   SparePartTransaction,
@@ -663,8 +664,8 @@ interface SparePartsProps {
 
 export default function SpareParts({ embedded = false, onBack }: SparePartsProps = {}) {
   const navigate = useNavigate();
-  const [parts, setParts] = useState<SparePartExtended[]>(MOCK_SPARE_PARTS_EXTENDED);
-  const [transactions, setTransactions] = useState<SparePartTransaction[]>(MOCK_SPARE_PART_TRANSACTIONS);
+  const [inventory, setInventory] = useState(readInventory);
+  const { parts, transactions } = inventory;
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState<SparePartCategory | "all">("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "out" | "low" | "ok">("all");
@@ -701,42 +702,47 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
       return matchSearch && matchCat && matchStatus;
     });
   }, [parts, search, catFilter, statusFilter]);
+  const pagination = useTablePagination(filtered, JSON.stringify([search, catFilter, statusFilter]));
+
+  function commitInventory(next: Inventory) {
+    if (!saveInventory(next)) {
+      toast.error("บันทึกข้อมูลอะไหล่ไม่สำเร็จ");
+      return false;
+    }
+    setInventory(next);
+    return true;
+  }
 
   const handleConfirm = (qty: number, note: string, reqId: string) => {
     if (!modal) return;
-    const { part, mode } = modal;
-    const delta = mode === "issue" ? -qty : qty;
-    setParts((prev) => prev.map((p) => p.part_id === part.part_id ? { ...p, stock: p.stock + delta, last_updated: new Date().toISOString() } : p));
-    const tx: SparePartTransaction = {
-      tx_id: `TX-${Date.now()}`,
-      part_id: part.part_id,
-      part_name: part.name,
-      type: mode,
-      quantity: qty,
-      related_request_id: reqId || undefined,
-      performed_by: "สมศักดิ์ ช่างไฟ",
-      note: note || (mode === "issue" ? "เบิกใช้งาน" : "รับเข้าสต็อก"),
-      timestamp: new Date().toISOString(),
-    };
-    setTransactions((prev) => [tx, ...prev]);
+    const current = readInventory();
+    const part = current.parts.find((item) => item.part_id === modal.part.part_id);
+    const { mode } = modal;
+    const nextStock = (part?.stock ?? 0) + (mode === "issue" ? -qty : qty);
+    if (!part || !Number.isSafeInteger(qty) || qty <= 0 || !Number.isSafeInteger(nextStock) || nextStock < 0) {
+      toast.error("จำนวนไม่ถูกต้องหรือสต็อกไม่เพียงพอ");
+      setInventory(current);
+      return;
+    }
+    const tx = inventoryTransaction(part, mode, qty, note || (mode === "issue" ? "เบิกใช้งาน" : "รับเข้าสต็อก"), reqId);
+    const next = current.parts.map((item) => item.part_id === part.part_id
+      ? { ...item, stock: nextStock, last_updated: tx.timestamp }
+      : item);
+    if (!commitInventory({ parts: next, transactions: [tx, ...current.transactions] })) return;
     setModal(null);
   };
 
   const handleCreatePart = (newPart: SparePartExtended, initialStock: number) => {
-    setParts((prev) => [newPart, ...prev]);
-    if (initialStock > 0) {
-      const tx: SparePartTransaction = {
-        tx_id: `TX-${Date.now()}`,
-        part_id: newPart.part_id,
-        part_name: newPart.name,
-        type: "receive",
-        quantity: initialStock,
-        performed_by: "ผู้ดูแลระบบ",
-        note: "บันทึกสต็อกเริ่มต้น (สร้างรายการอะไหล่ใหม่)",
-        timestamp: new Date().toISOString(),
-      };
-      setTransactions((prev) => [tx, ...prev]);
+    const current = readInventory();
+    if (current.parts.some((part) => part.part_id.toLowerCase() === newPart.part_id.toLowerCase())) {
+      toast.error("กรุณาระบุรหัสอะไหล่ที่ไม่ซ้ำ");
+      setInventory(current);
+      return;
     }
+    const updatedTransactions = initialStock > 0
+      ? [inventoryTransaction(newPart, "receive", initialStock, "บันทึกสต็อกเริ่มต้น"), ...current.transactions]
+      : current.transactions;
+    if (!commitInventory({ parts: [newPart, ...current.parts], transactions: updatedTransactions })) return;
     setIsCreateModalOpen(false);
     setNotification(`เพิ่มรายการอะไหล่ "${newPart.name}" (${newPart.part_id}) เรียบร้อยแล้ว`);
     setTimeout(() => setNotification(null), 4500);
@@ -854,7 +860,7 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
                   </Button>
                 </Card>
               ) : (
-                filtered.map((p) => {
+                pagination.rows.map((p) => {
                   const s = getStockStatus(p);
                   const pct = stockPercentage(p);
                   const barColor = s === "out" ? "bg-red-500" : s === "low" ? "bg-amber-500" : "bg-emerald-500";
@@ -939,6 +945,7 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
                   );
                 })
               )}
+              <TablePagination pagination={pagination} />
             </div>
 
             {/* ── Desktop/Tablet View: Table Card (hidden sm:block) ── */}
@@ -969,7 +976,7 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
                         </td>
                       </tr>
                     ) : (
-                      filtered.map((p, i) => {
+                      pagination.rows.map((p, i) => {
                         const s = getStockStatus(p);
                         const pct = stockPercentage(p);
                         const barColor = s === "out" ? "bg-red-400" : s === "low" ? "bg-amber-400" : "bg-emerald-400";
@@ -1023,6 +1030,7 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
                     )}
                   </tbody>
                 </table>
+                <TablePagination pagination={pagination} />
               </div>
               <div className="px-4 py-2 border-t bg-muted/30 text-xs text-muted-foreground flex justify-between">
                 <span>แสดง {filtered.length} จาก {parts.length} รายการ</span>

@@ -24,11 +24,11 @@ const issue = (email: string) => {
 
 describe("trial keys page", () => {
   it("pages through many keys and searches by email or code", async () => {
-    const codes = Array.from({ length: 12 }, (_, i) => issue(`user${i}@corp.com`).code);
+    const codes = Array.from({ length: 22 }, (_, i) => issue(`user${i}@corp.com`).code);
     openTab();
-    expect(await screen.findByText("แสดง 10 จากทั้งหมด 12 รหัส")).toBeInTheDocument();
+    expect(await screen.findByText("แสดง 1–20 จากทั้งหมด 22 รหัส")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "หน้าถัดไป" }));
-    expect(screen.getByText("แสดง 2 จากทั้งหมด 12 รหัส")).toBeInTheDocument();
+    expect(screen.getByText("แสดง 21–22 จากทั้งหมด 22 รหัส")).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("ค้นหารหัสทดลองใช้"), { target: { value: "user3@" } });
     expect(screen.getByText(codes[3])).toBeInTheDocument();

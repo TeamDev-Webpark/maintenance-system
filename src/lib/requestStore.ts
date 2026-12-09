@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
+import { readBrowserStorage } from "./browserStorage";
+import { scopedDemoKey } from "./demoAccounts";
 import { INSPECTION_KEY, inspectionWorkRequest, readInspections } from "../features/maintenance/inspectionData";
 import {
   MOCK_REQUESTS_WITH_TIMELINE,
@@ -69,13 +71,11 @@ function normalizeRequest(request: WorkRequest): WorkRequest {
 
 state = MOCK_REQUESTS_WITH_TIMELINE.map(normalizeRequest);
 const PM_REPAIRS_KEY = "fixflow:pm-repair-updates";
+let requestScope = PM_REPAIRS_KEY;
+const requestsByScope = new Map<string, WorkRequest[]>();
 
 function readPMRepairUpdates(): Record<string, WorkRequest> {
-  try {
-    return JSON.parse(localStorage.getItem(PM_REPAIRS_KEY) ?? "{}");
-  } catch {
-    return {};
-  }
+  return readBrowserStorage(scopedDemoKey(PM_REPAIRS_KEY), {});
 }
 
 function savePMRepairUpdate(id: string) {
@@ -84,13 +84,19 @@ function savePMRepairUpdate(id: string) {
   if (!request) return;
   try {
     const saved = readPMRepairUpdates();
-    localStorage.setItem(PM_REPAIRS_KEY, JSON.stringify({ ...saved, [id]: request }));
+    localStorage.setItem(scopedDemoKey(PM_REPAIRS_KEY), JSON.stringify({ ...saved, [id]: request }));
   } catch {
     toast.error("บันทึกสถานะใบแจ้งซ่อม PM ลงเบราว์เซอร์ไม่สำเร็จ");
   }
 }
 
-function syncPMChecksheets() {
+function refreshPMChecksheets() {
+  const nextScope = scopedDemoKey(PM_REPAIRS_KEY);
+  if (nextScope !== requestScope) {
+    requestsByScope.set(requestScope, state);
+    state = requestsByScope.get(nextScope) ?? MOCK_REQUESTS_WITH_TIMELINE.map(normalizeRequest);
+    requestScope = nextScope;
+  }
   const saved = readPMRepairUpdates();
   const previous = new Map(state.filter((item) => item.request_id.startsWith("REQ-PM-")).map((item) => [item.request_id, item]));
   const repairs = readInspections().records.flatMap((record) => {
@@ -98,7 +104,15 @@ function syncPMChecksheets() {
     return repair ? [saved[repair.request_id] ?? previous.get(repair.request_id) ?? repair] : [];
   });
   state = [...repairs, ...state.filter((item) => !item.request_id.startsWith("REQ-PM-"))];
+}
+
+function syncPMChecksheets() {
+  refreshPMChecksheets();
   emit();
+}
+
+function refreshRequestScope() {
+  if (requestScope !== scopedDemoKey(PM_REPAIRS_KEY)) refreshPMChecksheets();
 }
 
 function emit() {
@@ -108,13 +122,14 @@ function emit() {
 syncPMChecksheets();
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (event) => {
-    if (event.key === INSPECTION_KEY || event.key === PM_REPAIRS_KEY || event.key === null) syncPMChecksheets();
+    if (event.key === scopedDemoKey(INSPECTION_KEY) || event.key === scopedDemoKey(PM_REPAIRS_KEY) || event.key === null) syncPMChecksheets();
   });
 }
 
 export const requestStore = {
   syncPMChecksheets,
   getAll(): WorkRequest[] {
+    refreshRequestScope();
     return state;
   },
   subscribe(l: Listener) {
@@ -133,6 +148,7 @@ export const requestStore = {
     attachments?: RequestAttachment[];
     request_details?: RequestDetails;
   }): WorkRequest {
+    refreshRequestScope();
     const seq = String(state.length + 1).padStart(3, "0");
     const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
     const newReq: WorkRequest = {
@@ -152,6 +168,7 @@ export const requestStore = {
     return normalized;
   },
   update(id: string, patch: Partial<WorkRequest>) {
+    refreshRequestScope();
     state = state.map((r) => (r.request_id === id ? { ...r, ...patch } : r));
     savePMRepairUpdate(id);
     emit();
@@ -171,6 +188,7 @@ export const requestStore = {
       subStatus?: SubStatus;
     },
   ) {
+    refreshRequestScope();
     state = state.map((request) => {
       if (request.request_id !== id) return request;
 
@@ -216,6 +234,7 @@ export const requestStore = {
     emit();
   },
   markRequesterNotificationsRead(requestId: string, notificationIds: string[]) {
+    refreshRequestScope();
     const idSet = new Set(notificationIds);
     state = state.map((request) => {
       if (request.request_id !== requestId) return request;

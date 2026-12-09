@@ -1,3 +1,4 @@
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { StaffDirectory } from "@/features/maintenance/Registers";
 import { useState, useMemo } from "react";
 import { createPortal } from "react-dom";
@@ -327,6 +328,7 @@ export default function SuperadminUserManagement({ embedded = false }: Superadmi
       return matchSearch && matchRole && matchStatus;
     });
   }, [users, search, roleFilter, statusFilter]);
+  const pagination = useTablePagination(filtered, JSON.stringify([search, roleFilter, statusFilter]));
 
   // Stats
   const stats = useMemo(() => ({
@@ -526,7 +528,7 @@ export default function SuperadminUserManagement({ embedded = false }: Superadmi
                     </td>
                   </tr>
                 ) : (
-                  filtered.map((user, i) => {
+                  pagination.rows.map((user, i) => {
                     const stCfg = STATUS_CONFIG[user.status];
                     return (
                       <tr
@@ -599,6 +601,7 @@ export default function SuperadminUserManagement({ embedded = false }: Superadmi
                 )}
               </tbody>
             </table>
+            <TablePagination pagination={pagination} />
           </div>
         </Card>
       </div>

@@ -1,3 +1,7 @@
+import { serializeCsv } from "@/lib/csv";
+import { readInventory } from "@/lib/inventoryStorage";
+import { readBrowserStorage, writeBrowserStorage } from "@/lib/browserStorage";
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -24,7 +28,6 @@ import {
   MOCK_SYSTEM_CONFIG,
   SystemSettingsConfig,
   MOCK_REQUESTS,
-  MOCK_SPARE_PARTS_EXTENDED,
   MOCK_SYSTEM_USERS,
   MOCK_AUDIT_LOGS,
 } from "@/lib/mockData";
@@ -85,11 +88,14 @@ const FILTER_TRIGGER =
 
 const fmtBaht = (n: number) => n.toLocaleString("th-TH");
 
+const machinesKey = "fixflow:system-machines";
+const settingsKey = "fixflow:system-settings";
+
 export function SettingsSection() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("machines");
 
   // Machines Master State
-  const [machines, setMachines] = useState<SystemMachineMaster[]>(() => [...MOCK_MACHINES_MASTER]);
+  const [machines, setMachines] = useState<SystemMachineMaster[]>(() => readBrowserStorage(machinesKey, MOCK_MACHINES_MASTER));
   const [machineModalOpen, setMachineModalOpen] = useState(false);
   const [editingMachine, setEditingMachine] = useState<SystemMachineMaster | null>(null);
   const [machineForm, setMachineForm] = useState({
@@ -103,7 +109,7 @@ export function SettingsSection() {
   });
 
   // System Configuration State
-  const [config, setConfig] = useState<SystemSettingsConfig>(() => ({ ...MOCK_SYSTEM_CONFIG }));
+  const [config, setConfig] = useState<SystemSettingsConfig>(() => ({ ...MOCK_SYSTEM_CONFIG, ...readBrowserStorage<Partial<SystemSettingsConfig>>(settingsKey, {}) }));
 
   // Machine CRUD
   const openAddMachine = () => {
@@ -136,37 +142,54 @@ export function SettingsSection() {
 
   const handleSaveMachine = (e: React.FormEvent) => {
     e.preventDefault();
-    if (editingMachine) {
-      setMachines((prev) =>
-        prev.map((m) =>
-          m.id === editingMachine.id
-            ? { ...m, ...machineForm }
-            : m
-        )
-      );
-      toast.success(`อัปเดตเครื่องจักร ${machineForm.code} สำเร็จ`);
-    } else {
-      const newM: SystemMachineMaster = {
-        id: `MC-${Date.now()}`,
-        installed_date: new Date().toISOString().split("T")[0],
-        ...machineForm,
-      };
-      setMachines((prev) => [...prev, newM]);
-      toast.success(`เพิ่มเครื่องจักร ${machineForm.code} เข้าระบบเรียบร้อยแล้ว`);
+    const fields = { ...machineForm, code: machineForm.code.trim(), name: machineForm.name.trim() };
+    if (!fields.code || !fields.name) {
+      toast.error("กรุณากรอกรหัสและชื่อเครื่องจักร");
+      return;
     }
+    const current = readBrowserStorage(machinesKey, MOCK_MACHINES_MASTER);
+    if (editingMachine && !current.some((machine) => machine.id === editingMachine.id)) {
+      toast.error("ไม่พบเครื่องจักรนี้ กรุณาโหลดรายการใหม่");
+      setMachines(current);
+      setMachineModalOpen(false);
+      return;
+    }
+    if (current.some((machine) => machine.id !== editingMachine?.id &&
+      machine.code.trim().toLowerCase() === fields.code.toLowerCase())) {
+      toast.error("รหัสเครื่องจักรนี้ถูกใช้แล้ว");
+      return;
+    }
+    const next = editingMachine
+      ? current.map((machine) => machine.id === editingMachine.id ? { ...machine, ...fields } : machine)
+      : [...current, { ...fields, id: crypto.randomUUID(), installed_date: new Date().toISOString().split("T")[0] }];
+    if (!saveMachines(next)) return;
+    toast.success(editingMachine ? `อัปเดตเครื่องจักร ${fields.code} สำเร็จ` : `เพิ่มเครื่องจักร ${fields.code} เข้าระบบเรียบร้อยแล้ว`);
     setMachineModalOpen(false);
   };
 
+  function saveMachines(next: SystemMachineMaster[]) {
+    if (!writeBrowserStorage(machinesKey, next)) {
+      toast.error("บันทึกข้อมูลเครื่องจักรไม่สำเร็จ");
+      return false;
+    }
+    setMachines(next);
+    return true;
+  }
+
   const handleDeleteMachine = (id: string, code: string) => {
     if (confirm(`คุณต้องการลบเครื่องจักร ${code} หรือไม่?`)) {
-      setMachines((prev) => prev.filter((m) => m.id !== id));
-      toast.error(`ลบเครื่องจักร ${code} ออกจากระบบแล้ว`);
+      if (!saveMachines(readBrowserStorage(machinesKey, MOCK_MACHINES_MASTER).filter((m) => m.id !== id))) return;
+      toast.success(`ลบเครื่องจักร ${code} ออกจากระบบแล้ว`);
     }
   };
 
   // Save Settings Config
   const handleSaveConfig = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!writeBrowserStorage(settingsKey, config)) {
+      toast.error("บันทึกการตั้งค่าระบบไม่สำเร็จ");
+      return;
+    }
     toast.success("บันทึกการตั้งค่าระบบเรียบร้อยแล้ว");
   };
 
@@ -187,33 +210,33 @@ export function SettingsSection() {
     const headers = ["ID", "Title", "Machine", "Location", "Priority", "Status", "Reporter", "Technician", "ReportedTime"];
     const rows = MOCK_REQUESTS.map((r) => [
       r.request_id,
-      `"${r.issue_summary.replace(/"/g, '""')}"`,
-      `"${r.asset_name}"`,
-      `"${r.asset_location}"`,
+      r.issue_summary,
+      r.asset_name,
+      r.asset_location,
       r.priority,
       r.status,
-      `"${r.reported_by}"`,
-      `"${r.assigned_to || ""}"`,
+      r.reported_by,
+      r.assigned_to || "",
       r.reported_time,
     ]);
-    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const csv = serializeCsv([headers, ...rows]);
     downloadFile("\uFEFF" + csv, `FixFlow_WorkOrders_${new Date().toISOString().split("T")[0]}.csv`, "text/csv;charset=utf-8;");
     toast.success("ส่งออกข้อมูลงานซ่อม (CSV) สำเร็จ");
   };
 
   const exportSparePartsCSV = () => {
     const headers = ["PartNo", "Name", "Category", "Stock", "MinStock", "UnitPrice", "Location", "Supplier"];
-    const rows = MOCK_SPARE_PARTS_EXTENDED.map((p) => [
+    const rows = readInventory().parts.map((p) => [
       p.part_id,
-      `"${p.name}"`,
+      p.name,
       p.category,
       p.stock,
       p.min_stock,
       p.unit_price,
-      `"${p.location}"`,
-      `"${p.supplier || ""}"`,
+      p.location,
+      p.supplier || "",
     ]);
-    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const csv = serializeCsv([headers, ...rows]);
     downloadFile("\uFEFF" + csv, `FixFlow_SpareParts_${new Date().toISOString().split("T")[0]}.csv`, "text/csv;charset=utf-8;");
     toast.success("ส่งออกคลังอะไหล่ (CSV) สำเร็จ");
   };
@@ -222,15 +245,15 @@ export function SettingsSection() {
     const headers = ["EmpID", "Name", "Username", "Role", "Department", "Position", "Email", "Status"];
     const rows = MOCK_SYSTEM_USERS.map((u) => [
       u.emp_id,
-      `"${u.name}"`,
+      u.name,
       u.username,
       u.role,
-      `"${u.department}"`,
-      `"${u.position}"`,
+      u.department,
+      u.position,
       u.email,
       u.status,
     ]);
-    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const csv = serializeCsv([headers, ...rows]);
     downloadFile("\uFEFF" + csv, `FixFlow_SystemUsers_${new Date().toISOString().split("T")[0]}.csv`, "text/csv;charset=utf-8;");
     toast.success("ส่งออกข้อมูลผู้ใช้งาน (CSV) สำเร็จ");
   };
@@ -242,7 +265,7 @@ export function SettingsSection() {
       config,
       machines,
       work_orders: MOCK_REQUESTS,
-      spare_parts: MOCK_SPARE_PARTS_EXTENDED,
+      spare_parts: readInventory().parts,
       users: MOCK_SYSTEM_USERS,
       audit_logs: MOCK_AUDIT_LOGS,
     };
@@ -260,7 +283,7 @@ export function SettingsSection() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [levelFilter, setLevelFilter] = useState("all");
 
-  const zones = useMemo(() => Array.from(new Set(machines.map((m) => m.zone))).sort(), [machines]);
+  const zones = useMemo(() => Array.from(new Set(machines.map((m) => m.zone).filter((zone) => zone.trim() !== ""))).sort(), [machines]);
 
   const statusCounts = useMemo(() => {
     const counts: Record<SystemMachineMaster["status"], number> = { operational: 0, warning: 0, down: 0, maintenance: 0, unknown: 0 };
@@ -278,6 +301,7 @@ export function SettingsSection() {
       return [m.code, m.name, m.line, m.zone, m.building].some((v) => v.toLowerCase().includes(q));
     });
   }, [machines, machineSearch, zoneFilter, statusFilter, levelFilter]);
+  const pagination = useTablePagination(filteredMachines, JSON.stringify([machineSearch, zoneFilter, statusFilter, levelFilter]));
 
   const tabs: { key: SettingsTab; label: string; icon: React.ReactNode; count?: number }[] = [
     { key: "machines", label: "เครื่องจักร", icon: <Building2 className="h-3.5 w-3.5" />, count: machines.length },
@@ -327,7 +351,7 @@ export function SettingsSection() {
     },
     {
       title: "คลังอะไหล่",
-      meta: `${MOCK_SPARE_PARTS_EXTENDED.length} รายการ · คงเหลือ, ที่เก็บ, มูลค่า`,
+      meta: `${readInventory().parts.length} รายการ · คงเหลือ, ที่เก็บ, มูลค่า`,
       icon: <Package className="h-6 w-6" />,
       tile: "bg-amber-50 text-amber-700",
       onClick: exportSparePartsCSV,
@@ -486,7 +510,7 @@ export function SettingsSection() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredMachines.map((m) => {
+                  {pagination.rows.map((m) => {
                     const level = CRITICAL_LEVEL[m.critical_level];
                     const status = MACHINE_STATUS[m.status];
                     return (
@@ -537,6 +561,7 @@ export function SettingsSection() {
                   )}
                 </tbody>
               </table>
+              <TablePagination pagination={pagination} />
             </div>
           </Card>
         </div>

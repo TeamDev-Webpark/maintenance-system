@@ -1,3 +1,4 @@
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -182,6 +183,13 @@ export default function AdminSpareRequests({ embedded = false }: AdminSpareReque
       return matchSearch && matchStatus && matchUrgency;
     });
   }, [requests, search, statusFilter, urgencyFilter]);
+  const sortedRequests = [...filtered]
+    .sort((a, b) => {
+      const urgOrd = { critical: 0, urgent: 1, normal: 2 };
+      const statOrd = { pending: 0, approved: 1, ordered: 2, received: 3, rejected: 4 };
+      return urgOrd[a.urgency] - urgOrd[b.urgency] || statOrd[a.status] - statOrd[b.status];
+    });
+  const pagination = useTablePagination(sortedRequests, JSON.stringify([search, statusFilter, urgencyFilter]));
 
   const kpi = useMemo(() => ({
     total: requests.length,
@@ -299,12 +307,7 @@ export default function AdminSpareRequests({ embedded = false }: AdminSpareReque
                 {filtered.length === 0 ? (
                   <tr><td colSpan={8} className="py-12 text-center text-muted-foreground text-sm">ไม่พบรายการ</td></tr>
                 ) : (
-                  filtered
-                    .sort((a, b) => {
-                      const urgOrd = { critical: 0, urgent: 1, normal: 2 };
-                      const statOrd = { pending: 0, approved: 1, ordered: 2, received: 3, rejected: 4 };
-                      return urgOrd[a.urgency] - urgOrd[b.urgency] || statOrd[a.status] - statOrd[b.status];
-                    })
+                  pagination.rows
                     .map((item, i) => {
                       const s = STATUS_CONFIG[item.status];
                       const u = URGENCY_CONFIG[item.urgency];
@@ -379,6 +382,7 @@ export default function AdminSpareRequests({ embedded = false }: AdminSpareReque
                 )}
               </tbody>
             </table>
+            <TablePagination pagination={pagination} />
           </div>
         </Card>
 

@@ -1,4 +1,6 @@
+import { TABLE_PAGE_SIZE } from "@/lib/tablePageSize";
 import { useSyncExternalStore } from "react";
+import { getSessionUser, scopedDemoKey } from "../../lib/demoAccounts";
 import type { ChecksheetColumn, ChecksheetTemplate, WorkRequest } from "../../lib/mockData";
 
 export const frequencies = { hourly: "รายชั่วโมง", daily: "รายวัน", per_shift: "รายกะ" } as const;
@@ -27,12 +29,11 @@ export function inspectionSections(items: InspectionTemplate["items"]) {
     group.push(item);
     groups.set(name, group);
   }
-  const pageSize = 10;
   return [...groups].flatMap(([name, group]) => {
-    const pages = Math.ceil(group.length / pageSize);
+    const pages = Math.ceil(group.length / TABLE_PAGE_SIZE);
     return Array.from({ length: pages }, (_, index) => ({
       name: pages > 1 ? `${name} · ${index + 1}/${pages}` : name,
-      items: group.slice(index * pageSize, (index + 1) * pageSize),
+      items: group.slice(index * TABLE_PAGE_SIZE, (index + 1) * TABLE_PAGE_SIZE),
     }));
   });
 }
@@ -76,9 +77,10 @@ let cached = empty;
 
 export function readInspections(): InspectionState {
   try {
-    const raw = localStorage.getItem(INSPECTION_KEY);
+    const raw = localStorage.getItem(scopedDemoKey(INSPECTION_KEY));
     if (raw !== cachedRaw) {
-      cached = raw ? JSON.parse(raw) as InspectionState : empty;
+      const parsed = raw ? JSON.parse(raw) as InspectionState | null : null;
+      cached = parsed && Array.isArray(parsed.templates) && Array.isArray(parsed.records) ? parsed : empty;
       cachedRaw = raw;
     }
   } catch {
@@ -89,7 +91,7 @@ export function readInspections(): InspectionState {
 
 function subscribe(listener: () => void) {
   function onStorage(event: StorageEvent) {
-    if (event.key === INSPECTION_KEY || event.key === null) listener();
+    if (event.key === scopedDemoKey(INSPECTION_KEY) || event.key === null) listener();
   }
   window.addEventListener("storage", onStorage);
   window.addEventListener(changeEvent, listener);
@@ -105,7 +107,7 @@ export function useInspections() {
 
 function writeInspections(state: InspectionState) {
   try {
-    localStorage.setItem(INSPECTION_KEY, JSON.stringify(state));
+    localStorage.setItem(scopedDemoKey(INSPECTION_KEY), JSON.stringify(state));
   } catch {
     return false;
   }
@@ -191,7 +193,9 @@ export function inspectionWorkRequest(record: InspectionRecord): WorkRequest | u
 const sending = new Set<string>();
 
 export async function sendInspectionEmail(record: InspectionRecord) {
-  if (record.priority === "medium" || !record.email || record.email === "accepted" || sending.has(record.id)) return;
+  const user = getSessionUser();
+  if (!user?.role || user.trial || !["pm", "admin", "superadmin"].includes(user.role) ||
+    record.priority === "medium" || !record.email || record.email === "accepted" || sending.has(record.id)) return;
   sending.add(record.id);
   let email: InspectionRecord["email"] = "failed";
   const controller = new AbortController();
@@ -215,7 +219,7 @@ export async function sendInspectionEmail(record: InspectionRecord) {
     // The inspection and work request are already committed. The inbox can retry delivery.
   } finally {
     window.clearTimeout(timeout);
-    updateInspectionRecord(record.id, { email });
+    if (!getSessionUser()?.trial) updateInspectionRecord(record.id, { email });
     sending.delete(record.id);
   }
 }

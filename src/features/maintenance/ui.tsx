@@ -1,6 +1,7 @@
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { useId, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { machines, matches } from "./data";
 
 export function SearchInput({ value, onChange, placeholder }: {
@@ -22,11 +23,7 @@ export function DataTable<T>({ rows, columns, rowKey, label }: {
   rowKey: (row: T) => string;
   label: string;
 }) {
-  const [page, setPage] = useState(0);
-  const pageSize = 12;
-  const lastPage = Math.max(0, Math.ceil(rows.length / pageSize) - 1);
-  const current = Math.min(page, lastPage);
-  const start = current * pageSize;
+  const pagination = useTablePagination(rows);
 
   return (
     <>
@@ -34,23 +31,14 @@ export function DataTable<T>({ rows, columns, rowKey, label }: {
         <table aria-label={label}>
           <thead><tr>{columns.map(({ title }) => <th key={title} scope="col">{title}</th>)}</tr></thead>
           <tbody>
-            {rows.slice(start, start + pageSize).map((row) => (
+            {pagination.rows.map((row) => (
               <tr key={rowKey(row)}>{columns.map(({ title, content }) => <td key={title}>{content(row)}</td>)}</tr>
             ))}
             {!rows.length && <tr><td className="empty" colSpan={columns.length}>ไม่พบรายการ</td></tr>}
           </tbody>
         </table>
       </div>
-      <div className="table-footer">
-        <span>{rows.length ? `${start + 1}–${Math.min(start + pageSize, rows.length)} จาก ${rows.length.toLocaleString("th-TH")} รายการ` : "0 รายการ"}</span>
-        {lastPage > 0 && (
-          <div className="pagination">
-            <button className="icon-button" aria-label="หน้าก่อนหน้า" disabled={current === 0} onClick={() => setPage(current - 1)}><ChevronLeft size={17} /></button>
-            <span>{current + 1} / {lastPage + 1}</span>
-            <button className="icon-button" aria-label="หน้าถัดไป" disabled={current === lastPage} onClick={() => setPage(current + 1)}><ChevronRight size={17} /></button>
-          </div>
-        )}
-      </div>
+      <TablePagination pagination={pagination} />
     </>
   );
 }

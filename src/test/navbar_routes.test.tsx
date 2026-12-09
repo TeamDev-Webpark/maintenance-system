@@ -1,6 +1,9 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import App from "@/App";
+import { MOCK_MACHINES_MASTER, MOCK_SPARE_PARTS_EXTENDED } from "@/lib/mockData";
+import { readInventory } from "@/lib/inventoryStorage";
 
 const roleRoutes = [
   { role: "technician", path: "/board", name: "ช่างทดสอบ", id: "TECH001" },
@@ -13,6 +16,8 @@ const roleRoutes = [
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  localStorage.clear();
   sessionStorage.removeItem("fixflow_user");
   window.history.replaceState(null, "", "/");
 });
@@ -55,6 +60,83 @@ describe("shared role navbar", () => {
     expect(group).toHaveAttribute("aria-expanded", "true");
   });
 
+  it.each([
+    ["ตั้งค่าระบบ", "ตั้งค่าระบบ", "settings"],
+    ["จัดการอะไหล่", "จัดการอะไหล่ & ปรับยอดสต็อก", "spare-parts"],
+  ])("opens %s from the Superadmin sidebar", (label, heading, tab) => {
+    window.history.replaceState(null, "", "/superadmin/dashboard");
+    sessionStorage.setItem("fixflow_user", JSON.stringify({ role: "superadmin" }));
+    render(<App />);
+
+    const navigation = within(screen.getByRole("navigation", { name: "เมนู Superadmin" }));
+    fireEvent.click(navigation.getByRole("button", { name: new RegExp(label) }));
+    expect(window.location.search).toBe(`?tab=${tab}`);
+    expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
+  });
+
+  it("opens the settings tabs and requires a machine name before adding a machine", () => {
+    window.history.replaceState(null, "", "/superadmin/settings");
+    sessionStorage.setItem("fixflow_user", JSON.stringify({ role: "superadmin" }));
+    render(<App />);
+    for (const [button, heading] of [
+      ["SLA & แจ้งเตือน", "เวลาตอบสนอง (SLA)"],
+      ["งบประมาณ & วงเงิน", "งบประมาณและวงเงิน"],
+      ["สำรอง & ส่งออก", "สำรองข้อมูลทั้งระบบ"],
+    ]) {
+      fireEvent.click(screen.getByRole("tab", { name: button }));
+      expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole("tab", { name: /^เครื่องจักร/ }));
+    fireEvent.click(screen.getByRole("button", { name: "เพิ่มเครื่องจักร" }));
+    const name = screen.getByLabelText("ชื่อเครื่องจักร *");
+    expect(name).toBeInvalid();
+    fireEvent.change(name, { target: { value: "เครื่องทดสอบ" } });
+    expect(name).toBeValid();
+    const code = screen.getByLabelText("รหัสเครื่องจักร (Machine Code) *");
+    const duplicate = MOCK_MACHINES_MASTER.find((machine) => machine.code)!.code;
+    fireEvent.change(code, { target: { value: duplicate.toLowerCase() } });
+    fireEvent.click(screen.getAllByRole("button", { name: "เพิ่มเครื่องจักร" }).at(-1)!);
+    expect(name).toBeInTheDocument();
+    fireEvent.change(code, { target: { value: "AUDIT-MACHINE-01" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "เพิ่มเครื่องจักร" }).at(-1)!);
+    expect(screen.queryByLabelText("ชื่อเครื่องจักร *")).not.toBeInTheDocument();
+    cleanup();
+    render(<App />);
+    fireEvent.change(screen.getByPlaceholderText("ค้นหารหัส, ชื่อเครื่องจักร, สายการผลิต..."), { target: { value: "AUDIT-MACHINE-01" } });
+    expect(screen.getByText("เครื่องทดสอบ")).toBeInTheDocument();
+  });
+
+  it("rejects an existing spare part code and keeps the form open", () => {
+    const notify = vi.spyOn(toast, "error");
+    window.history.replaceState(null, "", "/superadmin/spare-parts");
+    sessionStorage.setItem("fixflow_user", JSON.stringify({ role: "superadmin" }));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "เพิ่มอะไหล่ใหม่" }));
+    fireEvent.change(screen.getByLabelText("ชื่ออะไหล่ *"), { target: { value: "อะไหล่ทดสอบ" } });
+    fireEvent.change(screen.getByLabelText("Part Number / Code *"), { target: { value: MOCK_SPARE_PARTS_EXTENDED[0].part_id } });
+    fireEvent.click(screen.getByRole("button", { name: "บันทึกอะไหล่ใหม่" }));
+    expect(notify).toHaveBeenCalledWith("กรุณาระบุรหัสอะไหล่ที่ไม่ซ้ำ");
+    expect(screen.getByLabelText("ชื่ออะไหล่ *")).toHaveValue("อะไหล่ทดสอบ");
+    fireEvent.change(screen.getByLabelText("Part Number / Code *"), { target: { value: "AUDIT-PART-01" } });
+    const originalSet = Storage.prototype.setItem;
+    const storage = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key === "fixflow:inventory") throw new DOMException("Storage is full", "QuotaExceededError");
+      originalSet.call(this, key, value);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "บันทึกอะไหล่ใหม่" }));
+    expect(notify).toHaveBeenCalledWith("บันทึกข้อมูลอะไหล่ไม่สำเร็จ");
+    expect(readInventory().parts.some((part) => part.part_id === "AUDIT-PART-01")).toBe(false);
+    expect(screen.getByLabelText("ชื่ออะไหล่ *")).toHaveValue("อะไหล่ทดสอบ");
+    storage.mockRestore();
+    fireEvent.click(screen.getByRole("button", { name: "บันทึกอะไหล่ใหม่" }));
+    expect(readInventory().parts[0]).toMatchObject({ part_id: "AUDIT-PART-01", name: "อะไหล่ทดสอบ" });
+    expect(readInventory().transactions[0]).toMatchObject({ part_id: "AUDIT-PART-01", type: "receive" });
+    cleanup();
+    window.history.replaceState(null, "", "/admin/spare-parts");
+    render(<App />);
+    expect(screen.getAllByText("อะไหล่ทดสอบ").length).toBeGreaterThan(0);
+  });
+
   it.each(roleRoutes)("opens the $role summary from the profile and signs out", ({ role, path, name, id }) => {
     window.history.replaceState(null, "", path);
     sessionStorage.setItem("fixflow_user", JSON.stringify({ role, name, emp_id: id }));
@@ -86,14 +168,15 @@ describe("shared role navbar", () => {
     fireEvent.click(screen.getByRole("button", { name: "โปรไฟล์ Superadmin" }));
     const profile = within(screen.getByRole("dialog", { name: "เมนูโปรไฟล์" }));
     fireEvent.click(profile.getByText("เปลี่ยนบทบาท"));
-    fireEvent.click(profile.getByRole("button", { name: "ช่างซ่อมบำรุง" }));
-    expect(window.location.pathname).toBe("/board");
+    expect(profile.getByRole("button", { name: "เจ้าหน้าที่ QC" })).toBeInTheDocument();
+    fireEvent.click(profile.getByRole("button", { name: "ผู้วางแผน PM" }));
+    expect(window.location.pathname).toBe("/pm/dashboard");
     expect(JSON.parse(sessionStorage.getItem("fixflow_user")!)).toMatchObject({
-      role: "technician",
-      emp_id: "TECH001",
+      role: "pm",
+      emp_id: "PM001",
     });
 
-    fireEvent.click(await screen.findByRole("button", { name: "โปรไฟล์ สมศักดิ์ ช่างไฟ" }));
+    fireEvent.click(await screen.findByRole("button", { name: "โปรไฟล์ ผู้วางแผน PM" }));
     fireEvent.click(screen.getByRole("button", { name: "กลับเป็น Superadmin" }));
     expect(window.location.pathname).toBe("/superadmin/dashboard");
     expect(JSON.parse(sessionStorage.getItem("fixflow_user")!)).toEqual(superadmin);

@@ -1,3 +1,4 @@
+import { TABLE_PAGE_SIZE } from "@/lib/tablePageSize";
 import { useMemo, useState } from "react";
 import {
   Ban, ChevronLeft, ChevronRight, Copy, Eraser, Eye, Hourglass, Info, KeyRound, Mail, MoreHorizontal, PauseCircle, Play,
@@ -60,7 +61,6 @@ const FILTER_TRIGGER =
   "h-10 sm:h-[38px] w-full text-xs font-medium bg-background border-border/80 hover:border-primary/50 focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all duration-200 shadow-2xs cursor-pointer";
 const OUTLINE_PRIMARY = "h-8 px-2.5 text-xs font-semibold border-primary/30 text-primary hover:bg-primary/5 hover:text-primary";
 
-const PAGE_SIZE = 10;
 const EXTEND_DAYS = [3, 7];
 
 async function copyText(text: string, done: string) {
@@ -125,9 +125,9 @@ export function TrialKeysSection() {
     );
   }, [withStatus, query, statusFilter]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / TABLE_PAGE_SIZE));
   const page = Math.min(currentPage, totalPages);
-  const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const paginated = filtered.slice((page - 1) * TABLE_PAGE_SIZE, page * TABLE_PAGE_SIZE);
   const deletableCodes = withStatus.filter(({ key }) => isKeyDeletable(key, now)).map(({ key }) => key.code);
 
   const detail = detailCode ? state.keys.find((k) => k.code === detailCode) : undefined;
@@ -341,7 +341,7 @@ export function TrialKeysSection() {
 
         {filtered.length > 0 && (
           <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-            <span>แสดง {paginated.length} จากทั้งหมด {filtered.length} รหัส</span>
+            <span>แสดง {(page - 1) * TABLE_PAGE_SIZE + 1}–{(page - 1) * TABLE_PAGE_SIZE + paginated.length} จากทั้งหมด {filtered.length} รหัส</span>
             <div className="flex items-center gap-1">
               <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label="หน้าก่อนหน้า" disabled={page <= 1}
                 onClick={() => setCurrentPage(page - 1)}>

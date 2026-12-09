@@ -1,3 +1,5 @@
+import { initialInventory, inventoryTransaction, readInventory, saveInventory, type Inventory } from "@/lib/inventoryStorage";
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { useState, useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -18,7 +20,6 @@ import {
 import { cn } from "@/lib/utils";
 import { matches } from "@/features/maintenance/data";
 import {
-  MOCK_SPARE_PARTS_EXTENDED,
   formatStockPrice,
   isBelowMinimum,
   stockValue,
@@ -29,7 +30,8 @@ import { toast } from "sonner";
 import { KpiCard, KpiIcon } from "@/components/KpiCard";
 
 export function SparePartsSection() {
-  const [parts, setParts] = useState<SparePartExtended[]>(() => [...MOCK_SPARE_PARTS_EXTENDED]);
+  const [inventory, setInventory] = useState(readInventory);
+  const { parts } = inventory;
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [onlyLowStock, setOnlyLowStock] = useState(false);
@@ -76,6 +78,7 @@ export function SparePartsSection() {
       return matchSearch && matchCategory && matchLowStock;
     });
   }, [parts, searchTerm, categoryFilter, onlyLowStock]);
+  const pagination = useTablePagination(filtered, JSON.stringify([searchTerm, categoryFilter, onlyLowStock]));
 
   // Statistics
   const stats = useMemo(() => {
@@ -128,17 +131,36 @@ export function SparePartsSection() {
     });
   };
 
+  function commitInventory(next: Inventory) {
+    if (!saveInventory(next)) {
+      toast.error("บันทึกข้อมูลอะไหล่ไม่สำเร็จ");
+      return false;
+    }
+    setInventory(next);
+    return true;
+  }
+
   // Handle Save Unified (Master Edit + Stock Adjustment)
   const handleSaveUnified = (e: React.FormEvent) => {
     e.preventDefault();
+    const current = readInventory();
     const code = formData.part_number.trim();
-    if (!code || parts.some((part) => part.part_id === code && (isAddMode || part.part_id !== unifiedModalPart?.part_id))) {
+    const name = formData.name.trim();
+    if (!name) {
+      toast.error("กรุณากรอกชื่ออะไหล่");
+      return;
+    }
+    if (!code || current.parts.some((part) => part.part_id.trim().toLowerCase() === code.toLowerCase() && (isAddMode || part.part_id !== unifiedModalPart?.part_id))) {
       toast.error("กรุณาระบุรหัสอะไหล่ที่ไม่ซ้ำ");
+      return;
+    }
+    if ([formData.stock, formData.min_stock, formData.unit_price].some((value) => value !== null && (!Number.isFinite(value) || value < 0))) {
+      toast.error("จำนวนและราคาต้องเป็นตัวเลขตั้งแต่ศูนย์ขึ้นไป");
       return;
     }
     if (isAddMode) {
       const newPart: SparePartExtended = {
-        name: formData.name,
+        name,
         part_id: code,
         category: formData.category,
         stock: Math.max(0, Number(formData.stock)),
@@ -151,29 +173,49 @@ export function SparePartsSection() {
         last_updated: new Date().toISOString(),
         compatible_assets: [],
       };
-      setParts((prev) => [newPart, ...prev]);
+      const transactions = newPart.stock > 0
+        ? [inventoryTransaction(newPart, "receive", newPart.stock, "สต็อกตั้งต้น"), ...current.transactions]
+        : current.transactions;
+      if (!commitInventory({ parts: [newPart, ...current.parts], transactions })) return;
       toast.success(`เพิ่มอะไหล่ใหม่ "${formData.name}" เข้าระบบเรียบร้อยแล้ว (สต็อกตั้งต้น: ${newPart.stock} ${newPart.unit})`);
     } else if (unifiedModalPart) {
+      const original = current.parts.find((part) => part.part_id === unifiedModalPart.part_id);
+      if (!original || original.stock !== unifiedModalPart.stock) {
+        toast.error("ข้อมูลสต็อกเปลี่ยนแล้ว กรุณาเปิดรายการใหม่");
+        setInventory(current);
+        setUnifiedModalPart(null);
+        return;
+      }
       // Calculate resulting stock
+      if ((adjustAction === "set" && (!Number.isSafeInteger(targetStock) || targetStock < 0)) ||
+        ((adjustAction === "add" || adjustAction === "deduct") && (!Number.isSafeInteger(adjustQty) || adjustQty <= 0)) ||
+        (adjustAction === "deduct" && adjustQty > original.stock)) {
+        toast.error("จำนวนปรับสต็อกไม่ถูกต้องหรือสต็อกไม่เพียงพอ");
+        return;
+      }
       let resultingStock = unifiedModalPart.stock;
       if (adjustAction === "add") {
         resultingStock = unifiedModalPart.stock + adjustQty;
       } else if (adjustAction === "deduct") {
-        resultingStock = Math.max(0, unifiedModalPart.stock - adjustQty);
+        resultingStock = unifiedModalPart.stock - adjustQty;
       } else if (adjustAction === "set") {
-        resultingStock = Math.max(0, targetStock);
+        resultingStock = targetStock;
       }
 
-      setParts((prev) =>
-        prev.map((p) =>
+      if (!Number.isSafeInteger(resultingStock) || resultingStock < 0) {
+        toast.error("จำนวนสต็อกไม่ถูกต้อง");
+        return;
+      }
+      const next = current.parts.map((p) =>
           p.part_id === unifiedModalPart.part_id
             ? {
                 ...p,
-                name: formData.name,
+                name,
                 part_id: code,
                 category: formData.category,
                 group: p.category === formData.category ? p.group : undefined,
                 stock: resultingStock,
+                last_updated: new Date().toISOString(),
                 min_stock: formData.min_stock,
                 unit: formData.unit,
                 unit_price: formData.unit_price,
@@ -181,10 +223,13 @@ export function SparePartsSection() {
                 supplier: formData.supplier,
               }
             : p
-        )
       );
-
-      const stockChanged = resultingStock !== unifiedModalPart.stock;
+      const stockChanged = resultingStock !== original.stock;
+      const edited = next.find((part) => part.part_id === code)!;
+      const transactions = stockChanged
+        ? [inventoryTransaction(edited, "adjust", resultingStock - original.stock, [adjustReason, adjustNote.trim()].filter(Boolean).join(" · ")), ...current.transactions]
+        : current.transactions;
+      if (!commitInventory({ parts: next, transactions })) return;
       if (stockChanged) {
         toast.success(
           `อัปเดต "${formData.name}" สำเร็จ! (ปรับสต็อก: ${unifiedModalPart.stock} ➔ ${resultingStock} ${formData.unit})`
@@ -216,7 +261,9 @@ export function SparePartsSection() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setParts([...MOCK_SPARE_PARTS_EXTENDED])}
+            onClick={() => {
+              if (confirm("คืนข้อมูลอะไหล่เป็นค่าเริ่มต้นหรือไม่?")) commitInventory(initialInventory);
+            }}
             className="text-xs h-9 w-full sm:w-auto"
           >
             <RotateCcw className="h-3.5 w-3.5 mr-1 shrink-0" /> รีเซ็ต
@@ -243,7 +290,7 @@ export function SparePartsSection() {
         />
         <KpiCard
           label="มูลค่าสต็อกรวม"
-          value={`฿${stats.totalValuation.toLocaleString("th-TH")}`}
+          value={formatStockPrice(stats.totalValuation)}
           accentClass="border-l-emerald-500"
           valueClassName="text-emerald-600"
           visual={<KpiIcon className="bg-emerald-100 text-emerald-700"><DollarSign /></KpiIcon>}
@@ -314,7 +361,7 @@ export function SparePartsSection() {
             ไม่พบรายการอะไหล่ตามเงื่อนไขที่เลือก
           </Card>
         ) : (
-          filtered.map((part) => {
+          pagination.rows.map((part) => {
             const isLow = isBelowMinimum(part);
             const isOut = part.stock === 0;
             const totalPartVal = part.unit_price === null ? null : part.stock * part.unit_price;
@@ -410,6 +457,7 @@ export function SparePartsSection() {
             );
           })
         )}
+        <TablePagination pagination={pagination} />
       </div>
 
       {/* ── Spare Parts Table (Desktop & Tablet >= 768px) ── */}
@@ -435,7 +483,7 @@ export function SparePartsSection() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((part) => {
+                pagination.rows.map((part) => {
                   const isLow = isBelowMinimum(part);
                   const totalPartVal = part.unit_price === null ? null : part.stock * part.unit_price;
 
@@ -508,6 +556,7 @@ export function SparePartsSection() {
               )}
             </tbody>
           </table>
+          <TablePagination pagination={pagination} />
         </div>
       </Card>
 

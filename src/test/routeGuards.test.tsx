@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
+import { machines } from "@/features/maintenance/data";
 import { TRIAL_STORAGE_KEY, trialStore } from "@/lib/trialStore";
 import { LOCK_MS, MAX_FAILURES, SIGN_IN_LIMIT_KEY, signInLimiter } from "@/lib/signInLimiter";
 
@@ -12,10 +13,43 @@ const open = (path: string) => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   sessionStorage.removeItem("fixflow_user");
   localStorage.removeItem(TRIAL_STORAGE_KEY);
   localStorage.removeItem(SIGN_IN_LIMIT_KEY);
   window.history.replaceState(null, "", "/");
+});
+
+it("advances a repair request using the location already in the machine register", () => {
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  setSession({ role: "requester" });
+  open("/request");
+  fireEvent.click(screen.getByRole("button", { name: "กรอกข้อมูลเครื่องเอง" }));
+  const machine = machines.find((item) => item.location && item.name)!;
+  fireEvent.change(screen.getByLabelText("เครื่องจักรจากทะเบียน"), { target: { value: machine.id } });
+  fireEvent.click(screen.getByRole("button", { name: /^ถัดไป/ }));
+  expect(screen.getByRole("heading", { name: "เกิดปัญหาอะไรกับเครื่อง?" })).toBeInTheDocument();
+});
+
+it("reports denied camera permission without requesting permission twice", async () => {
+  setSession({ role: "requester" });
+  vi.stubGlobal("isSecureContext", true);
+  const original = Object.getOwnPropertyDescriptor(navigator, "getUserMedia");
+  const request = vi.fn(function (this: Navigator, _constraints, _success, reject) {
+    expect(this).toBe(navigator);
+    reject(new DOMException("Permission denied", "NotAllowedError"));
+  });
+  Object.defineProperty(navigator, "getUserMedia", { configurable: true, value: request });
+  try {
+    open("/request");
+    fireEvent.click(screen.getByRole("button", { name: "เปิดกล้องสแกน" }));
+    expect(await screen.findByText("ไม่สามารถเปิดกล้องได้ กรุณาอนุญาตสิทธิ์กล้องในเบราว์เซอร์")).toBeInTheDocument();
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally {
+    if (original) Object.defineProperty(navigator, "getUserMedia", original);
+    else Reflect.deleteProperty(navigator, "getUserMedia");
+  }
 });
 
 describe("route guards", () => {
@@ -60,6 +94,16 @@ describe("route guards", () => {
     trialStore.signIn("a@x.com", k.code);
     setSession({ role: "requester", name: "a@x.com", emp_id: "REQ042", trial: { code: k.code, email: "a@x.com" } });
     open("/executive/dashboard");
+    expect(screen.getByRole("heading", { name: "ไม่มีสิทธิ์เข้าถึง" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["requester", "/pm/checksheets"],
+    ["pm", "/superadmin/settings"],
+    ["pm", "/superadmin/spare-parts"],
+  ])("blocks role %s from %s", (role, path) => {
+    setSession({ role });
+    open(path);
     expect(screen.getByRole("heading", { name: "ไม่มีสิทธิ์เข้าถึง" })).toBeInTheDocument();
   });
 });

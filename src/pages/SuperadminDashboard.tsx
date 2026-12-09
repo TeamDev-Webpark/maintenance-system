@@ -1,3 +1,4 @@
+import { readInventory } from "@/lib/inventoryStorage";
 import { AppNavbar } from "@/components/AppNavbar";
 import { useMemo, useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -20,7 +21,6 @@ import {
   STATUS_LABEL,
   PRIORITY_LABEL,
   TECHNICIAN_MAP,
-  MOCK_SPARE_PARTS_EXTENDED,
   isBelowMinimum,
   stockValue,
   formatStockPrice,
@@ -191,7 +191,8 @@ function OverviewSection({ requests }: { requests: WorkRequest[] }) {
   const pendingUserApproval = MOCK_USER_APPROVAL_REQUESTS.filter((a) => a.status === "pending").length;
   const [plans] = usePlans();
   const pmScheduled = plans.filter((plan) => plan.date && plan.status !== "done").length;
-  const lowStock = MOCK_SPARE_PARTS_EXTENDED.filter((p) => p.stock === 0 || isBelowMinimum(p)).length;
+  const { parts } = readInventory();
+  const lowStock = parts.filter((p) => p.stock === 0 || isBelowMinimum(p)).length;
   const activeUsers = MOCK_SYSTEM_USERS.filter((u) => u.status === "active").length;
   const totalUsers = MOCK_SYSTEM_USERS.length;
 
@@ -257,7 +258,7 @@ function OverviewSection({ requests }: { requests: WorkRequest[] }) {
               ))}
             </div>
           } />
-        <KpiCard label="อะไหล่ต่ำ/หมด" value={lowStock} sub={`มูลค่าสต็อก ${formatStockPrice(stockValue(MOCK_SPARE_PARTS_EXTENDED))}`} accentClass="border-l-amber-500"
+        <KpiCard label="อะไหล่ต่ำ/หมด" value={lowStock} sub={`มูลค่าสต็อก ${formatStockPrice(stockValue(parts))}`} accentClass="border-l-amber-500"
           visual={<KpiIcon className="bg-amber-50 text-amber-700"><Package /></KpiIcon>} />
       </section>
 
@@ -395,7 +396,7 @@ function OverviewSection({ requests }: { requests: WorkRequest[] }) {
       <section aria-label="สรุปภาพรวมย่อย" className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
         {[
           { label: "ทีมช่าง", value: `${Object.keys(TECHNICIAN_MAP).length} คน`, note: `ทำอยู่ ${doing}` },
-          { label: "อะไหล่", value: MOCK_SPARE_PARTS_EXTENDED.length, note: `ค้าง ${MOCK_SPARE_PART_REQUESTS.filter((r) => r.status === "pending").length}` },
+          { label: "อะไหล่", value: parts.length, note: `ค้าง ${MOCK_SPARE_PART_REQUESTS.filter((r) => r.status === "pending").length}` },
           { label: "เช็คชีท", value: `${csTemplates} แบบ`, note: `เสร็จสิ้น ${csCompliance}%` },
           { label: "PM นัดหมาย", value: pmScheduled, note: "รอดำเนินการ" },
           { label: "QC นัดหมาย", value: qcScheduled, note: `พลาด ${qcMissed}` },

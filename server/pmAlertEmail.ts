@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { timingSafeEqual } from "node:crypto";
 import type { Plugin } from "vite";
 
 const maximumBodyBytes = 32_768;
@@ -39,15 +40,20 @@ export function pmAlertEmail(env: Record<string, string | undefined>, deliver = 
   const from = env.PM_EMAIL_FROM;
   const to = env.PM_EMAIL_TO?.split(",").map((value) => value.trim()).filter(Boolean);
   const origin = env.PM_EMAIL_ALLOWED_ORIGIN;
+  const gatewayToken = Buffer.from(env.PM_EMAIL_GATEWAY_TOKEN ?? "");
   const attempts: number[] = [];
 
   async function send(request: IncomingMessage, response: ServerResponse) {
     if (request.method !== "POST") return respond(response, 405, "method");
-    if (!key || !from || !to?.length || !origin) {
+    if (!key || !from || !to?.length || !origin || gatewayToken.length < 32) {
       request.resume();
       return respond(response, 503, "unconfigured");
     }
-    if (request.headers.origin !== origin || !request.headers["content-type"]?.startsWith("application/json")) {
+    // Only a trusted gateway may supply this header after authenticating staff and authorizing the alert.
+    const presented = request.headers["x-pm-email-gateway-token"];
+    const credential = typeof presented === "string" ? Buffer.from(presented) : Buffer.alloc(0);
+    if (credential.length !== gatewayToken.length || !timingSafeEqual(credential, gatewayToken) ||
+      request.headers.origin !== origin || request.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {
       request.resume();
       return respond(response, 403, "forbidden");
     }
@@ -60,9 +66,11 @@ export function pmAlertEmail(env: Record<string, string | undefined>, deliver = 
     const machine = shortText(fields.machine);
     const date = shortText(fields.date, 10);
     const period = shortText(fields.period, 15);
+    const parsedDate = new Date(`${date}T00:00:00Z`);
     const failures = Array.isArray(fields.failures) ? fields.failures.filter((item) => item && typeof item === "object") : [];
     if ((priority !== "high" && priority !== "critical") || !idPattern.test(id) || !template || !machine ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(date) || !failures.length) {
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsedDate.getTime()) ||
+      parsedDate.toISOString().slice(0, 10) !== date || !failures.length) {
       return respond(response, 400, "invalid");
     }
     const now = Date.now();

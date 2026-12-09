@@ -1,3 +1,4 @@
+import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -25,6 +26,7 @@ const STATUS_BADGE: Record<QCScheduleStatus, { label: string; cls: string }> = {
 export function QCSection() {
   const navigate = useNavigate();
   const [schedules] = useState<QCSchedule[]>(() => [...MOCK_QC_SCHEDULES]);
+  const pagination = useTablePagination(schedules);
 
   const total = schedules.length;
   const done = schedules.filter((s) => s.status === "done").length;
@@ -114,7 +116,7 @@ export function QCSection() {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {schedules.map((sc) => {
+              {pagination.rows.map((sc) => {
                 const sBadge = STATUS_BADGE[sc.status] || { label: sc.status, cls: "bg-gray-100 text-gray-700" };
 
                 return (
@@ -158,6 +160,7 @@ export function QCSection() {
               })}
             </tbody>
           </table>
+          <TablePagination pagination={pagination} />
         </div>
       </Card>
     </div>

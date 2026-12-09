@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { ArrowLeft, Bell, CalendarDays, ClipboardCheck, ClipboardList, Factory, LogOut, Menu, UsersRound, Wrench } from "lucide-react";
-import { Navigate, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { ArrowLeft, Bell, CalendarDays, ClipboardCheck, ClipboardList, Factory, Menu, UsersRound } from "lucide-react";
+import { Navigate, NavLink, Outlet } from "react-router-dom";
+import { AppNavbar } from "@/components/AppNavbar";
+import { getSessionUser } from "@/lib/demoAccounts";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -18,10 +20,9 @@ const links = [
 
 const menuItemClass = "flex min-h-10 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
 
-function PMNavigation({ adminPath, onNavigate, onSignOut }: {
+function PMNavigation({ adminPath, onNavigate }: {
   adminPath?: string;
   onNavigate?: () => void;
-  onSignOut: () => void;
 }) {
   const { records } = useInspections();
   const unread = records.filter((record) => !record.read && record.cells.some((cell) => cell.failed)).length;
@@ -38,41 +39,23 @@ function PMNavigation({ adminPath, onNavigate, onSignOut }: {
           </NavLink>
         ))}
       </nav>
-      <div className="space-y-1 border-t border-sidebar-border p-3">
-        {adminPath && <NavLink to={adminPath} onClick={onNavigate} className={menuItemClass}><ArrowLeft className="h-4 w-4 shrink-0" aria-hidden /> กลับหน้าผู้ดูแล</NavLink>}
-        <button type="button" onClick={onSignOut} className={cn(menuItemClass, "w-full text-left")}><LogOut className="h-4 w-4 shrink-0" aria-hidden /> ออกจากระบบ</button>
-      </div>
+      {adminPath && <div className="border-t border-sidebar-border p-3"><NavLink to={adminPath} onClick={onNavigate} className={menuItemClass}><ArrowLeft className="h-4 w-4 shrink-0" aria-hidden /> กลับหน้าผู้ดูแล</NavLink></div>}
     </div>
   );
 }
 
-function readRole(): string | undefined {
-  try {
-    return JSON.parse(sessionStorage.getItem("fixflow_user") ?? "null")?.role;
-  } catch {
-    return undefined;
-  }
-}
-
 export default function PMDashboard() {
-  const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
-  const role = readRole();
+  const role = getSessionUser()?.role;
   if (role !== "pm" && role !== "admin" && role !== "superadmin") {
     return <Navigate to="/" replace />;
   }
 
   const adminPath = role === "pm" ? undefined : `/${role}/dashboard`;
 
-  function signOut() {
-    sessionStorage.removeItem("fixflow_user");
-    navigate("/", { replace: true });
-  }
-
   return (
     <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-30 bg-gradient-primary text-primary-foreground shadow-md">
-        <div className="flex h-16 items-center gap-3 px-4 sm:px-6">
+      <AppNavbar role={role} subtitle="แผนบำรุงรักษา PM" className="sticky top-0 z-30" leading={
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
             <SheetTrigger asChild>
               <Button variant="ghost" size="icon" aria-label="เปิดเมนูวางแผน PM" className="shrink-0 hover:bg-white/10 hover:text-primary-foreground lg:hidden">
@@ -82,20 +65,14 @@ export default function PMDashboard() {
             <SheetContent side="left" aria-describedby={undefined} className="flex w-72 max-w-[90vw] flex-col gap-0 border-sidebar-border bg-sidebar p-0 text-sidebar-foreground">
               <SheetTitle className="border-b border-sidebar-border py-4 pl-4 pr-12 text-base text-sidebar-foreground">เมนูวางแผน PM</SheetTitle>
               <div className="min-h-0 flex-1">
-                <PMNavigation adminPath={adminPath} onNavigate={() => setMenuOpen(false)} onSignOut={signOut} />
+                <PMNavigation adminPath={adminPath} onNavigate={() => setMenuOpen(false)} />
               </div>
             </SheetContent>
           </Sheet>
-          <Wrench className="h-5 w-5 shrink-0" aria-hidden />
-          <div>
-            <p className="text-xs text-primary-foreground/70">FixFlow</p>
-            <p className="font-bold">ผู้วางแผน PM</p>
-          </div>
-        </div>
-      </header>
+      } />
       <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
         <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] self-start border-r border-sidebar-border bg-sidebar lg:block">
-          <PMNavigation adminPath={adminPath} onSignOut={signOut} />
+          <PMNavigation adminPath={adminPath} />
         </aside>
         <main className="maintenance-workspace mx-auto w-full min-w-0 max-w-screen-2xl px-4 py-5 sm:px-6 sm:py-6">
           <Outlet />

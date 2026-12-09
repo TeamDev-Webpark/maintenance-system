@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { scopedDemoKey } from "../../lib/demoAccounts";
 import seed from "./president-data.json";
 
 export const { machines, departments, people, weeks, airJetForm, spareParts, monthlyReference } = seed;
@@ -54,7 +55,7 @@ export function usePlans() {
 }
 
 export function useDemoStorage<T>(name: string, initial: T) {
-  const key = `president-demo:v1:${name}`;
+  const key = scopedDemoKey(`president-demo:v1:${name}`);
   const [value, setValue] = useState<T>(() => {
     try {
       const saved = localStorage.getItem(key);

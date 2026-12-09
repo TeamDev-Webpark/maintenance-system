@@ -110,6 +110,24 @@ describe("trial login", () => {
     expect(trialStore.getKey(k.code)?.lastRole).toBe("technician");
   });
 
+  it("offers PM in place of QC for existing trial keys", async () => {
+    const email = "buyer@acme.co.th";
+    const key = issue(email);
+    trialStore.signIn(email, key.code);
+    sessionStorage.setItem("fixflow_user", JSON.stringify({ role: "qc", trial: { code: key.code, email } }));
+    window.history.replaceState(null, "", "/qc/dashboard");
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: "เลือกบทบาทที่จะทดลองใช้" })).toBeInTheDocument();
+    expect(screen.queryByText("เจ้าหน้าที่ QC")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "ทดลองใช้ในบทบาท ผู้วางแผน PM" }));
+    expect(window.location.pathname).toBe("/pm/dashboard");
+    expect(trialStore.getKey(key.code)?.lastRole).toBe("pm");
+    fireEvent.click(screen.getByRole("button", { name: /โปรไฟล์ ผู้วางแผน PM/ }));
+    fireEvent.click(screen.getByRole("button", { name: /เปลี่ยนบทบาท/ }));
+    expect(window.location.pathname).toBe("/trial/roles");
+  });
+
   it("sends a trial user without a role to the role picker", async () => {
     const k = issue("a@x.com");
     trialStore.signIn("a@x.com", k.code);
