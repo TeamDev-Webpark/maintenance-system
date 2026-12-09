@@ -47,8 +47,8 @@ const App = () => (
           <Routes>
             {/* หน้าเข้าสู่ระบบหลัก: แบ่งจอ 40/60 เปิดที่แท็บทดลองใช้ */}
             <Route path="/" element={<LoginSplit />} />
-            {/* หน้าเข้าสู่ระบบแบบการ์ดกลางจอ (เก็บไว้เป็นทางเลือก) */}
-            <Route path="/login/card" element={<Login />} />
+            <Route path="/admin" element={<Login />} />
+            <Route path="/login/card" element={<Navigate to="/admin" replace />} />
             <Route path="/login/split" element={<Navigate to="/" replace />} />
             <Route path="/trial/roles" element={<TrialRolePicker />} />
             <Route path="/activate" element={<Navigate to="/" replace />} />

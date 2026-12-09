@@ -24,19 +24,30 @@ const signInAsTrial = async (email: string, code: string) => {
 };
 
 describe("staff login", () => {
-  it("signs in with email and password and opens the role's home page", async () => {
+  it.each([
+    ["admin@fixflow.demo", "/admin/dashboard"],
+    ["qc@fixflow.demo", "/qc/dashboard"],
+  ])("signs in %s from /admin and opens %s", (email, home) => {
+    window.history.replaceState(null, "", "/admin");
     render(<App />);
-    fireEvent.click(screen.getByRole("tab", { name: /พนักงาน/ }));
-    fireEvent.change(screen.getByLabelText("อีเมล"), { target: { value: "admin@fixflow.demo" } });
+    expect(screen.getByRole("heading", { name: "เข้าสู่ระบบพนักงาน" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "เลือกวิธีอื่น" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("รหัสทดลองใช้")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("อีเมล")).toHaveValue("");
+    expect(screen.getByLabelText("รหัสผ่าน")).toHaveValue("");
+    expect(screen.getByLabelText("อีเมล")).toHaveAttribute("autocomplete", "off");
+    expect(screen.getByLabelText("รหัสผ่าน")).toHaveAttribute("autocomplete", "off");
+    expect(screen.queryByText(/บัญชีเดโม/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("อีเมล"), { target: { value: email } });
     fireEvent.change(screen.getByLabelText("รหัสผ่าน"), { target: { value: "demo1234" } });
     fireEvent.click(screen.getByRole("button", { name: "เข้าสู่ระบบ" }));
-    expect(window.location.pathname).toBe("/admin/dashboard");
+    expect(window.location.pathname).toBe(home);
     expect(JSON.parse(sessionStorage.getItem("fixflow_user")!).trial).toBeUndefined();
   });
 
   it("refuses a wrong password", () => {
+    window.history.replaceState(null, "", "/admin");
     render(<App />);
-    fireEvent.click(screen.getByRole("tab", { name: /พนักงาน/ }));
     fireEvent.change(screen.getByLabelText("อีเมล"), { target: { value: "admin@fixflow.demo" } });
     fireEvent.change(screen.getByLabelText("รหัสผ่าน"), { target: { value: "wrong" } });
     fireEvent.click(screen.getByRole("button", { name: "เข้าสู่ระบบ" }));
@@ -52,30 +63,23 @@ describe("staff login", () => {
   });
 });
 
-describe("entry chooser", () => {
-  it("keeps the card page with its chooser at /login/card", () => {
-    window.history.replaceState(null, "", "/login/card");
+describe("legacy login links", () => {
+  it.each(["/login/card", "/login/card?via=staff", "/login/card?via=trial"])("redirects %s to the staff form", (path) => {
+    window.history.replaceState(null, "", path);
     render(<App />);
-    expect(screen.getByRole("heading", { name: "ยินดีต้อนรับ" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /ฉันมีรหัสทดลองใช้/ }));
-    expect(window.location.search).toBe("?via=trial");
-    expect(screen.getByRole("heading", { name: "เข้าทดลองใช้งาน" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "เลือกวิธีอื่น" }));
-    expect(screen.getByRole("button", { name: /ฉันเป็นพนักงาน/ })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/admin");
+    expect(window.location.search).toBe("");
+    expect(screen.getByRole("heading", { name: "เข้าสู่ระบบพนักงาน" })).toBeInTheDocument();
   });
 });
 
 describe("split login page (main)", () => {
-  it("opens on the trial tab and still lets staff sign in", () => {
+  it("offers only trial sign-in even with the old staff query parameter", () => {
+    window.history.replaceState(null, "", "/?via=staff");
     render(<App />);
-    expect(screen.getByRole("tab", { name: /ทดลองใช้งาน/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByLabelText("รหัสทดลองใช้")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("tab", { name: /พนักงาน/ }));
-    fireEvent.change(screen.getByLabelText("รหัสผ่าน"), { target: { value: "demo1234" } });
-    fireEvent.change(screen.getByLabelText("อีเมล"), { target: { value: "qc@fixflow.demo" } });
-    fireEvent.click(screen.getByRole("button", { name: "เข้าสู่ระบบ" }));
-    expect(window.location.pathname).toBe("/qc/dashboard");
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("รหัสผ่าน")).not.toBeInTheDocument();
   });
 
   it("signs a trial user in to the role picker", async () => {

@@ -101,7 +101,9 @@ describe("trial key journey (end to end through the UI)", { timeout: 30_000 }, (
     fireEvent.click(await screen.findByRole("button", { name: /ทดลองใช้ เหลือ 7 วันทำการ/ }));
     const menu = await screen.findByRole("dialog", { name: "เมนูโปรไฟล์" });
     expect(within(menu).getByText(EMAIL, { exact: false })).toBeInTheDocument();
-    fireEvent.click(within(menu).getByRole("button", { name: /เปลี่ยนบทบาท/ }));
+    const switchRole = within(menu).getByRole("button", { name: "เปลี่ยนบทบาท" });
+    expect(switchRole.nextElementSibling).toBe(within(menu).getByRole("button", { name: "ออกจากระบบ" }));
+    fireEvent.click(switchRole);
     expect(window.location.pathname).toBe("/trial/roles");
     fireEvent.click(await screen.findByRole("button", { name: "ทดลองใช้ในบทบาท ผู้ดูแลระบบ" }));
     expect(window.location.pathname).toBe("/admin/dashboard");

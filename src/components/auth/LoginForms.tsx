@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, ChevronDown, Info, KeyRound, Lock, Mail } from "lucide-react";
+import { ArrowRight, Info, KeyRound, Lock, Mail } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { DEMO_ACCOUNTS, DEMO_PASSWORD, ROLE_HOME, ROLE_LABEL, SESSION_KEY, findAccount } from "@/lib/demoAccounts";
+import { DEMO_PASSWORD, ROLE_HOME, ROLE_LABEL, SESSION_KEY, findAccount } from "@/lib/demoAccounts";
 import { SIGN_IN_ERROR_TEXT, TRIAL_WEEKDAYS, trialStore } from "@/lib/trialStore";
 import { LOCK_MS, formatWait, signInLimiter } from "@/lib/signInLimiter";
 
@@ -27,9 +27,8 @@ function IconField({ id, label, icon, hint, ...input }: { id: string; label: str
 /** ฟอร์มพนักงาน: อีเมล + รหัสผ่าน (ใช้ร่วมกันทุกแบบของหน้าเข้าสู่ระบบ) */
 export function StaffLoginForm() {
   const navigate = useNavigate();
-  // เติมบัญชีเดโมไว้ให้
-  const [email, setEmail] = useState("somsak.t@fixflow.demo");
-  const [password, setPassword] = useState(DEMO_PASSWORD);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
   const submit = (e: React.FormEvent) => {
@@ -59,13 +58,13 @@ export function StaffLoginForm() {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-4" noValidate>
+    <form onSubmit={submit} className="space-y-4" autoComplete="off" noValidate>
       <IconField
         id="staff-email"
         label="อีเมล"
         icon={<Mail className="h-4 w-4" />}
         type="email"
-        autoComplete="username"
+        autoComplete="off"
         value={email}
         onChange={(e) => { setEmail(e.target.value); setError(""); }}
         placeholder="name@company.co.th"
@@ -86,40 +85,15 @@ export function StaffLoginForm() {
           <Input
             id="staff-password"
             type="password"
-            autoComplete="current-password"
+            autoComplete="off"
             value={password}
             onChange={(e) => { setPassword(e.target.value); setError(""); }}
-            placeholder="••••••••"
             className="h-11 pl-9"
           />
         </div>
       </div>
       {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
       <Button type="submit" size="lg" className="w-full">เข้าสู่ระบบ</Button>
-
-      {/* บัญชีเดโม: พับไว้ ไม่แย่งความสนใจจากฟอร์ม */}
-      <details className="group rounded-lg border border-dashed border-border text-sm">
-        <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground">
-          บัญชีเดโม (รหัสผ่าน {DEMO_PASSWORD})
-          <ChevronDown aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-180" />
-        </summary>
-        <div className="grid gap-0.5 border-t border-dashed border-border p-2">
-          {DEMO_ACCOUNTS.filter((a) => a.orgId !== "org-b").map((a) => (
-            <button
-              key={a.username}
-              type="button"
-              onClick={() => { setEmail(a.email); setPassword(DEMO_PASSWORD); setError(""); }}
-              className="flex min-w-0 items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted"
-            >
-              <span className="truncate font-mono text-foreground">{a.email}</span>
-              <span className="shrink-0 text-muted-foreground">{ROLE_LABEL[a.role]}</span>
-            </button>
-          ))}
-          <p className="px-2 pt-1 text-xs text-muted-foreground">
-            องค์กร B: เติม <span className="font-mono">.b</span> เช่น <span className="font-mono">admin.b@fixflow.demo</span>
-          </p>
-        </div>
-      </details>
     </form>
   );
 }

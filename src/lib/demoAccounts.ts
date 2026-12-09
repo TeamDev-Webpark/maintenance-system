@@ -83,6 +83,7 @@ export interface SessionUser {
   skills?: string[];
   /** มีเมื่อเข้าด้วยอีเมล + รหัสทดลองใช้ (คนนอกองค์กร) */
   trial?: { code: string; email: string };
+  superadminPreview?: Omit<SessionUser, "superadminPreview" | "trial"> & { role: "superadmin" };
 }
 
 export const SESSION_KEY = "fixflow_user";

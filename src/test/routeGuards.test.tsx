@@ -24,7 +24,7 @@ describe("route guards", () => {
     (path) => {
       open(path);
       expect(window.location.pathname).toBe("/");
-      expect(screen.getByRole("tab", { name: /ทดลองใช้งาน/ })).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByLabelText("รหัสทดลองใช้")).toBeInTheDocument();
     },
   );
 

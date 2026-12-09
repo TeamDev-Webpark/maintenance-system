@@ -65,11 +65,38 @@ describe("shared role navbar", () => {
     fireEvent.click(screen.getByRole("button", { name: `โปรไฟล์ ${name}` }));
     const panel = within(screen.getByRole("dialog", { name: "เมนูโปรไฟล์" }));
     expect(panel.getByText("สรุปด่วน")).toBeInTheDocument();
+    if (role === "superadmin") {
+      expect(panel.getByText("เปลี่ยนบทบาท")).toBeInTheDocument();
+    } else {
+      expect(panel.queryByText("เปลี่ยนบทบาท")).not.toBeInTheDocument();
+    }
     expect(panel.getAllByRole("term").length).toBeGreaterThanOrEqual(4);
 
     fireEvent.click(panel.getByRole("button", { name: "ออกจากระบบ" }));
     expect(sessionStorage.getItem("fixflow_user")).toBeNull();
     expect(window.location.pathname).toBe("/");
+  });
+
+  it("lets Superadmin preview a role and restore the original session", async () => {
+    const superadmin = { role: "superadmin", name: "System Superadmin", emp_id: "SA001" };
+    window.history.replaceState(null, "", "/superadmin/dashboard");
+    sessionStorage.setItem("fixflow_user", JSON.stringify(superadmin));
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "โปรไฟล์ Superadmin" }));
+    const profile = within(screen.getByRole("dialog", { name: "เมนูโปรไฟล์" }));
+    fireEvent.click(profile.getByText("เปลี่ยนบทบาท"));
+    fireEvent.click(profile.getByRole("button", { name: "ช่างซ่อมบำรุง" }));
+    expect(window.location.pathname).toBe("/board");
+    expect(JSON.parse(sessionStorage.getItem("fixflow_user")!)).toMatchObject({
+      role: "technician",
+      emp_id: "TECH001",
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "โปรไฟล์ สมศักดิ์ ช่างไฟ" }));
+    fireEvent.click(screen.getByRole("button", { name: "กลับเป็น Superadmin" }));
+    expect(window.location.pathname).toBe("/superadmin/dashboard");
+    expect(JSON.parse(sessionStorage.getItem("fixflow_user")!)).toEqual(superadmin);
   });
 
   it.each(roleRoutes)("shows Webpark and the $role profile on $path", ({ role, path, name, id }) => {
