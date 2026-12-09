@@ -55,7 +55,7 @@ const TrialRolePicker = () => {
           <div className="h-10 w-10 shrink-0 rounded-lg bg-white grid place-items-center">
             <img src="/webpark-vertical.png" alt="Webpark" className="h-full w-full object-contain" />
           </div>
-          <span className="text-base font-bold sm:text-lg">FixFlow CMMS</span>
+          <span className="text-base font-bold sm:text-lg">Maintenance Operations</span>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <span

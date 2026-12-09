@@ -45,7 +45,7 @@ describe("shared role navbar", () => {
     expect(group).toHaveAttribute("aria-expanded", "false");
     expect(navigation.getByRole("button", { name: "การจัดการ & อนุมัติ" })).toHaveAttribute("aria-expanded", "true");
 
-    const navbar = within(screen.getByRole("banner", { name: "แถบด้านบน FixFlow CMMS" }));
+    const navbar = within(screen.getByRole("banner", { name: "แถบด้านบน Maintenance Operations" }));
     fireEvent.click(navbar.getByRole("button", { name: "ย่อ Sidebar ให้เหลือเฉพาะไอคอน" }));
     expect(screen.getByRole("complementary")).toHaveAttribute("data-compact", "true");
     fireEvent.click(navbar.getByRole("button", { name: "ขยาย Sidebar" }));
@@ -104,7 +104,7 @@ describe("shared role navbar", () => {
     sessionStorage.setItem("fixflow_user", JSON.stringify({ role, name, emp_id: id }));
     render(<App />);
 
-    const navbar = within(screen.getByRole("banner", { name: "แถบด้านบน FixFlow CMMS" }));
+    const navbar = within(screen.getByRole("banner", { name: "แถบด้านบน Maintenance Operations" }));
     expect(navbar.getByRole("img", { name: "Webpark" })).toHaveAttribute("src", "/webpark-vertical.png");
     expect(navbar.getByText(name)).toBeInTheDocument();
     expect(navbar.getByText(new RegExp(id))).toBeInTheDocument();

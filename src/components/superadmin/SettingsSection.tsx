@@ -236,7 +236,7 @@ export function SettingsSection() {
   const exportFullSnapshotJSON = () => {
     const snapshot = {
       exported_at: new Date().toISOString(),
-      system: "FixFlow CMMS ISO 55001",
+      system: "Maintenance Operations ISO 55001",
       config,
       machines,
       work_orders: MOCK_REQUESTS,
@@ -290,11 +290,11 @@ export function SettingsSection() {
     icon: React.ReactNode;
     color: string;
   }[] = [
-    { key: "operational", label: "ปกติ", icon: <CheckCircle2 className="h-5 w-5 shrink-0" />, color: "border-emerald-200 bg-emerald-50 text-emerald-700" },
-    { key: "warning", label: "เตือน", icon: <AlertTriangle className="h-5 w-5 shrink-0" />, color: "border-amber-200 bg-amber-50 text-amber-800" },
-    { key: "down", label: "หยุดทำงาน", icon: <XCircle className="h-5 w-5 shrink-0" />, color: "border-red-200 bg-red-50 text-red-800" },
-    { key: "maintenance", label: "กำลังซ่อมบำรุง", icon: <Wrench className="h-5 w-5 shrink-0" />, color: "border-blue-200 bg-blue-50 text-blue-800" },
-  ];
+      { key: "operational", label: "ปกติ", icon: <CheckCircle2 className="h-5 w-5 shrink-0" />, color: "border-emerald-200 bg-emerald-50 text-emerald-700" },
+      { key: "warning", label: "เตือน", icon: <AlertTriangle className="h-5 w-5 shrink-0" />, color: "border-amber-200 bg-amber-50 text-amber-800" },
+      { key: "down", label: "หยุดทำงาน", icon: <XCircle className="h-5 w-5 shrink-0" />, color: "border-red-200 bg-red-50 text-red-800" },
+      { key: "maintenance", label: "กำลังซ่อมบำรุง", icon: <Wrench className="h-5 w-5 shrink-0" />, color: "border-blue-200 bg-blue-50 text-blue-800" },
+    ];
 
   const slaRows: { key: "sla_critical_hours" | "sla_high_hours" | "sla_normal_hours" | "sla_low_hours"; label: string; tone: keyof typeof PILL; id: string }[] = [
     { key: "sla_critical_hours", label: "วิกฤติ", tone: "red", id: "sla-critical-input" },

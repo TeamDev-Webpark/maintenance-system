@@ -67,7 +67,7 @@ interface AppNavbarProps {
 }
 
 export function AppNavbar({
-  role, title = "FixFlow CMMS", subtitle, actions, actionsClassName, leading, titleAction, profileSummary, menu, className,
+  role, title = "Maintenance Operations", subtitle, actions, actionsClassName, leading, titleAction, profileSummary, menu, className,
 }: AppNavbarProps) {
   const navigate = useNavigate();
   const trial = useTrialCountdown();
@@ -117,7 +117,7 @@ export function AppNavbar({
   );
 
   return (
-    <header aria-label="แถบด้านบน FixFlow CMMS" className={cn("shrink-0 z-30 bg-sidebar text-sidebar-primary-foreground shadow-sm", className)}>
+    <header aria-label="แถบด้านบน Maintenance Operations" className={cn("shrink-0 z-30 bg-sidebar text-sidebar-primary-foreground shadow-sm", className)}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2 px-3 py-3 sm:gap-x-3 sm:px-4">
         {menu && (
           <Button

@@ -76,7 +76,7 @@ const copyKey = (code: string) => copyText(code, `คัดลอกรหัส
 
 const inviteText = (k: TrialKey) =>
   [
-    "คุณได้รับสิทธิ์ทดลองใช้ FixFlow CMMS",
+    "คุณได้รับสิทธิ์ทดลองใช้ Maintenance Operations",
     `อีเมล: ${k.email}`,
     `รหัสทดลองใช้: ${k.code}`,
     `เข้าใช้ที่: ${window.location.origin}/ (เลือกแท็บ "ทดลองใช้งาน")`,

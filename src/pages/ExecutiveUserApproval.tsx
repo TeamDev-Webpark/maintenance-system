@@ -29,17 +29,17 @@ import { KpiCard, KpiIcon } from "@/components/KpiCard";
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const STATUS_CONFIG: Record<ApprovalStatus, { label: string; cls: string; icon: React.ReactNode }> = {
-  pending:  { label: "รออนุมัติ",   cls: "bg-amber-100 text-amber-700 border-amber-200",       icon: <Clock className="h-3 w-3" /> },
-  approved: { label: "อนุมัติแล้ว", cls: "bg-emerald-100 text-emerald-700 border-emerald-200",  icon: <CheckCircle2 className="h-3 w-3" /> },
-  rejected: { label: "ปฏิเสธ",      cls: "bg-red-100 text-red-700 border-red-200",             icon: <XCircle className="h-3 w-3" /> },
+  pending: { label: "รออนุมัติ", cls: "bg-amber-100 text-amber-700 border-amber-200", icon: <Clock className="h-3 w-3" /> },
+  approved: { label: "อนุมัติแล้ว", cls: "bg-emerald-100 text-emerald-700 border-emerald-200", icon: <CheckCircle2 className="h-3 w-3" /> },
+  rejected: { label: "ปฏิเสธ", cls: "bg-red-100 text-red-700 border-red-200", icon: <XCircle className="h-3 w-3" /> },
 };
 
 const ROLE_COLOR: Record<UserRole, string> = {
   technician: "bg-blue-100 text-blue-700",
-  qc:         "bg-violet-100 text-violet-700",
-  admin:      "bg-orange-100 text-orange-700",
-  executive:  "bg-red-100 text-red-700",
-  requester:  "bg-gray-100 text-gray-600",
+  qc: "bg-violet-100 text-violet-700",
+  admin: "bg-orange-100 text-orange-700",
+  executive: "bg-red-100 text-red-700",
+  requester: "bg-gray-100 text-gray-600",
 };
 
 // ─── Reject Modal ──────────────────────────────────────────────────────────────
@@ -200,7 +200,7 @@ export default function ExecutiveUserApproval() {
   return (
     <ExecutiveLayout
       title="อนุมัติสิทธิ์ผู้ใช้งาน (User Access Requests)"
-      subtitle="พิจารณาและอนุมัติการขอสิทธิ์และบทบาทในระบบ FixFlow CMMS"
+      subtitle="พิจารณาและอนุมัติการขอสิทธิ์และบทบาทในระบบ Maintenance Operations"
       actions={
         kpi.pending > 0 ? (
           <span className="flex items-center gap-1.5 rounded-full bg-blue-100 text-blue-800 border border-blue-300 px-3 py-1 text-xs font-bold">
@@ -269,7 +269,7 @@ export default function ExecutiveUserApproval() {
                     className={cn(
                       "p-5 border-l-4 transition-all hover:shadow-md",
                       req.status === "pending" ? "border-l-amber-400" :
-                      req.status === "approved" ? "border-l-emerald-400" : "border-l-red-400"
+                        req.status === "approved" ? "border-l-emerald-400" : "border-l-red-400"
                     )}
                   >
                     <div className="flex items-start gap-4">

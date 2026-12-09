@@ -22,7 +22,7 @@ export function TrialScreen({ title, description, children }: { title: string; d
             <img src="/webpark-vertical.png" alt="Webpark" className="h-full w-full object-contain" />
           </div>
           <div>
-            <p className="text-xs uppercase tracking-wider text-muted-foreground">FixFlow CMMS</p>
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">Maintenance Operations</p>
             <h1 className="text-xl font-bold">{title}</h1>
           </div>
         </div>
