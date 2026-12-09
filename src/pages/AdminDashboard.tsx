@@ -5,7 +5,7 @@ import AdminSpareRequests from "./AdminSpareRequests.tsx";
 import TechnicianHistory from "./TechnicianHistory.tsx";
 import TechnicianDetail from "./TechnicianDetail.tsx";
 import TeamSection from "@/components/admin/TeamSection.tsx";
-import Checksheet from "./Checksheet.tsx";
+import { AirJet } from "@/features/maintenance/AirJet";
 import {
   BarChart,
   Bar,
@@ -58,9 +58,11 @@ import {
   timeAgo,
   WorkRequest,
   MOCK_SPARE_PARTS_EXTENDED,
+  formatStockPrice,
+  isBelowMinimum,
+  stockPercentage,
+  stockValue,
   MOCK_SPARE_PART_TRANSACTIONS,
-  MOCK_CHECKSHEET_TEMPLATES,
-  MOCK_CHECKSHEET_RECORDS,
   MOCK_SPARE_PART_REQUESTS,
   SPARE_PART_CATEGORY_LABEL,
 } from "@/lib/mockData";
@@ -267,8 +269,6 @@ function StatusPill({ status }: { status: WorkRequest["status"] }) {
     waiting: "bg-rose-100 text-rose-700",
     doing: "bg-cyan-100 text-cyan-700",
     done: "bg-orange-100 text-orange-700",
-    qc1: "bg-violet-100 text-violet-700",
-    qc2: "bg-fuchsia-100 text-fuchsia-700",
     complete: "bg-emerald-100 text-emerald-700",
   };
   return (
@@ -605,9 +605,8 @@ function SpareSection({
   const parts = MOCK_SPARE_PARTS_EXTENDED;
   const transactions = MOCK_SPARE_PART_TRANSACTIONS;
   const out = parts.filter((p) => p.stock === 0).length;
-  const low = parts.filter((p) => p.stock > 0 && p.stock < p.min_stock).length;
-  const ok = parts.filter((p) => p.stock >= p.min_stock).length;
-  const totalValue = parts.reduce((s, p) => s + p.stock * p.unit_price, 0);
+  const low = parts.filter((p) => p.stock > 0 && isBelowMinimum(p)).length;
+  const totalValue = stockValue(parts);
 
   const catUsage = Object.entries(
     transactions
@@ -620,7 +619,7 @@ function SpareSection({
       }, {} as Record<string, number>)
   ).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
 
-  const criticalParts = parts.filter((p) => p.stock < p.min_stock).slice(0, 5);
+  const criticalParts = parts.filter((p) => isBelowMinimum(p)).slice(0, 5);
 
   return (
     <div className="space-y-8">
@@ -632,7 +631,7 @@ function SpareSection({
             { label: "รายการทั้งหมด", value: parts.length, cls: "border-l-indigo-500" },
             { label: "หมดสต็อก", value: out, cls: "border-l-red-500" },
             { label: "ใกล้หมด", value: low, cls: "border-l-amber-500" },
-            { label: "มูลค่ารวม", value: `฿${totalValue.toLocaleString('th-TH')}`, cls: "border-l-emerald-500" },
+            { label: "มูลค่ารวม", value: formatStockPrice(totalValue), cls: "border-l-emerald-500" },
           ].map((k) => (
             <SharedKpiCard key={k.label} label={k.label} value={k.value} accentClass={k.cls} />
           ))}
@@ -662,16 +661,16 @@ function SpareSection({
           ) : (
             <div className="space-y-3">
               {criticalParts.map((p) => {
-                const pct = Math.min(Math.round((p.stock / p.max_stock) * 100), 100);
+                const pct = stockPercentage(p);
                 const isOut = p.stock === 0;
                 return (
                   <div key={p.part_id} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium truncate flex-1">{p.name}</span>
-                      <span className={cn("font-bold tabular-nums ml-2", isOut ? "text-red-600" : "text-amber-600")}>{p.stock}/{p.max_stock} {p.unit}</span>
+                      <span className={cn("font-bold tabular-nums ml-2", isOut ? "text-red-600" : "text-amber-600")}>{p.stock}/{p.max_stock ?? "—"} {p.unit}</span>
                     </div>
                     <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
-                      <div className={cn("h-full rounded-full", isOut ? "bg-red-400" : "bg-amber-400")} style={{ width: `${pct}%` }} />
+                      <div className={cn("h-full rounded-full", isOut ? "bg-red-400" : "bg-amber-400")} style={{ width: `${pct ?? 0}%` }} />
                     </div>
                   </div>
                 );
@@ -702,13 +701,6 @@ function SpareSection({
   );
 }
 
-// ─── Checksheet Summary Section ───────────────────────────────────────────────
-function ChecksheetSection({ navigate }: { navigate: (p: string) => void }) {
-  const templates = MOCK_CHECKSHEET_TEMPLATES.filter((t) => t.active);
-  const records = MOCK_CHECKSHEET_RECORDS;
-  const flagged = records.filter((r) => r.status === "flagged").length;
-  const completeRec = records.filter((r) => r.status === "complete").length;
-  const complianceRate = records.length > 0 ? Math.round((completeRec / records.length) * 100) : 0;
 
   const perTemplate = templates.map((t) => {
     const recs = records.filter((r) => r.template_id === t.template_id);
@@ -878,7 +870,7 @@ export default function AdminDashboard({ defaultTab }: AdminDashboardProps = {})
   }, [requests]);
 
   const statusPipeline = useMemo(() => {
-    const ORDER = ["open", "assess", "waiting", "doing", "done", "qc1", "qc2", "complete"] as const;
+    const ORDER = ["open", "assess", "waiting", "doing", "done", "complete"] as const;
     return ORDER.map((s) => ({ key: s, label: STATUS_LABEL[s], count: requests.filter((r) => r.status === s).length }));
   }, [requests]);
 
@@ -1075,10 +1067,7 @@ export default function AdminDashboard({ defaultTab }: AdminDashboardProps = {})
 
           <div className="p-3.5 sm:p-5 lg:p-6 animate-slide-up">
             {isChecksheetSystem ? (
-              <Checksheet
-                embedded
-                onBack={handleChecksheetBack}
-              />
+              <div className="maintenance-workspace"><AirJet /></div>
             ) : isTechDetail && techId ? (
               <TechnicianDetail
                 embedded
@@ -1101,7 +1090,7 @@ export default function AdminDashboard({ defaultTab }: AdminDashboardProps = {})
                   />
                 )}
                 {activeNav === "spare" && <SpareSection navigate={navigate} onNavigateNav={handleNavSelect} />}
-                {activeNav === "checksheet" && <ChecksheetSection navigate={navigate} />}
+                {activeNav === "checksheet" && <div className="maintenance-workspace"><AirJet /></div>}
                 {activeNav === "spare-requests" && <AdminSpareRequests embedded />}
                 {activeNav === "technician-history" && <TechnicianHistory embedded />}
               </>

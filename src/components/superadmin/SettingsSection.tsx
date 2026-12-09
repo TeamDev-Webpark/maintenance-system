@@ -202,7 +202,7 @@ export function SettingsSection() {
   const exportSparePartsCSV = () => {
     const headers = ["PartNo", "Name", "Category", "Stock", "MinStock", "UnitPrice", "Location", "Supplier"];
     const rows = MOCK_SPARE_PARTS_EXTENDED.map((p) => [
-      p.part_number,
+      p.part_id,
       `"${p.name}"`,
       p.category,
       p.stock,
@@ -764,6 +764,7 @@ export function SettingsSection() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
+                      <SelectItem value="unknown">ไม่ระบุ</SelectItem>
                       <SelectItem value="high">High (วิกฤติสูง)</SelectItem>
                       <SelectItem value="medium">Medium (ปานกลาง)</SelectItem>
                       <SelectItem value="low">Low (ทั่วไป)</SelectItem>
@@ -781,6 +782,7 @@ export function SettingsSection() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
+                      <SelectItem value="unknown">ไม่ระบุ</SelectItem>
                       <SelectItem value="operational">ปกติ (Operational)</SelectItem>
                       <SelectItem value="warning">เตือน (Warning)</SelectItem>
                       <SelectItem value="down">หยุดทำงาน (Down)</SelectItem>

@@ -40,6 +40,8 @@ const ROLE_COLOR: Record<UserRole, string> = {
   admin: "bg-orange-100 text-orange-700",
   executive: "bg-red-100 text-red-700",
   requester: "bg-gray-100 text-gray-600",
+  pm: "bg-violet-100 text-violet-700",
+  superadmin: "bg-amber-100 text-amber-700",
 };
 
 // ─── Reject Modal ──────────────────────────────────────────────────────────────

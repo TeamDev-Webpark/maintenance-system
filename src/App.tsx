@@ -12,14 +12,14 @@ import NotificationCenter from "./pages/NotificationCenter.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import AdminDashboard from "./pages/AdminDashboard.tsx";
 import SpareParts from "./pages/SpareParts.tsx";
-import Checksheet from "./pages/Checksheet.tsx";
 // ── Admin ──
 import AdminSpareRequests from "./pages/AdminSpareRequests.tsx";
 import TechnicianDetail from "./pages/TechnicianDetail.tsx";
 import TechnicianHistory from "./pages/TechnicianHistory.tsx";
-// ── QC ──
-import QCDashboard from "./pages/QCDashboard.tsx";
-import QCRecordDetail from "./pages/QCRecordDetail.tsx";
+import PMDashboard from "./pages/PMDashboard";
+import { PMAlerts, PMChecksheets, PMPlanner } from "./features/maintenance/PMChecksheets";
+import { AirJet } from "./features/maintenance/AirJet";
+import { MachineRegister, StaffDirectory } from "./features/maintenance/Registers";
 // ── Executive ──
 import ExecutiveDashboard from "./pages/ExecutiveDashboard.tsx";
 import ExecutivePurchaseApproval from "./pages/ExecutivePurchaseApproval.tsx";

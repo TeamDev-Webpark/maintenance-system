@@ -1,6 +1,7 @@
 import { AppNavbar } from "@/components/AppNavbar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { machines, matches } from "@/features/maintenance/data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -273,6 +274,8 @@ const RequestForm = () => {
   const [assetType, setAssetType] = useState("");
   const [machineNumber, setMachineNumber] = useState("");
   const [machineZone, setMachineZone] = useState("");
+  const [machineSearch, setMachineSearch] = useState("");
+  const [registeredMachineId, setRegisteredMachineId] = useState("");
   const [locationBuilding, setLocationBuilding] = useState("");
   const [locationFloor, setLocationFloor] = useState("");
   const [locationLine, setLocationLine] = useState("");
@@ -376,6 +379,8 @@ const RequestForm = () => {
   }, [myRequests]);
 
   const reset = () => {
+    setRegisteredMachineId("");
+    setMachineSearch("");
     setAssetId("");
     setAssetType("");
     setMachineNumber("");
@@ -412,6 +417,7 @@ const RequestForm = () => {
    * details the user already entered stay, so changing machine never loses work.
    */
   const clearMachine = () => {
+    setRegisteredMachineId("");
     setAssetId("");
     setAssetType("");
     setMachineNumber("");
@@ -537,10 +543,9 @@ const RequestForm = () => {
       !assetId.trim() ||
       !assetType.trim() ||
       !machineNumber.trim() ||
-      !machineZone.trim() ||
-      !locationBuilding.trim() ||
-      !locationFloor.trim() ||
-      !locationLine.trim()
+      (registeredMachineId
+        ? ![machineZone, locationBuilding, locationFloor, locationLine].some((value) => value.trim())
+        : ![machineZone, locationBuilding, locationFloor, locationLine].every((value) => value.trim()))
     ) {
       notify.error("กรุณากรอกข้อมูลเครื่องจักรให้ครบ (หรือสแกน QR)");
       return;
@@ -551,7 +556,10 @@ const RequestForm = () => {
     }
 
     const now = new Date();
-    const location = `${locationBuilding} / ${locationFloor} / ${locationLine}`;
+    const location = [locationBuilding, locationFloor, locationLine]
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .join(" / ") || machineZone.trim();
     const details: RequestDetails = {
       asset_id: assetId.trim(),
       asset_type: assetType.trim(),
@@ -594,6 +602,19 @@ const RequestForm = () => {
     setSubmitted(created);
     window.scrollTo({ top: 0 });
   };
+
+  function selectRegisteredMachine(id: string) {
+    const machine = machines.find((item) => item.id === id);
+    if (!machine) return;
+    clearMachine();
+    setQrManualInput("");
+    setRegisteredMachineId(machine.id);
+    setAssetId(machine.code || machine.id);
+    setAssetType(machine.name);
+    setMachineNumber(machine.code || machine.id);
+    setMachineZone(machine.location);
+    setManualEntry(true);
+  }
 
   const applyScanResult = (qrValue: string) => {
     const selected = QR_ASSET_CATALOG.find((item) => item.qr_code === qrValue);
@@ -1345,6 +1366,21 @@ const RequestForm = () => {
                         </Button>
                       </div>
                       <h3 className="font-semibold pt-1">กรอกข้อมูลเครื่องจักรเอง</h3>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="machine-search" className="text-xs">ค้นหาในทะเบียนเครื่องจักร</Label>
+                          <Input id="machine-search" type="search" value={machineSearch} onChange={(e) => setMachineSearch(e.target.value)} placeholder="รหัส ชื่อ หรือสถานที่" />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="registered-machine" className="text-xs">เครื่องจักรจากทะเบียน</Label>
+                          <select id="registered-machine" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={registeredMachineId} onChange={(e) => selectRegisteredMachine(e.target.value)}>
+                            <option value="" disabled>เลือกเครื่องจักร</option>
+                            {machines.filter((machine) => machine.id === registeredMachineId || matches(machineSearch, machine.code, machine.name, machine.location)).map((machine) => (
+                              <option key={machine.id} value={machine.id}>{[machine.code, machine.name, machine.location].filter(Boolean).join(" · ")}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
                       <div className="grid sm:grid-cols-3 gap-4">
                         {machineFields.map((f) => {
                           const invalid = showErrors && !f.value.trim();
