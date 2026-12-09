@@ -1,14 +1,7 @@
 # Welcome to your Lovable project
 
-## Run in HTTPS (for camera/QR scanning)
+## Run locally
 
-Use one of these commands:
+Run `npm run dev` and open `http://127.0.0.1:5173` or the URL Vite prints if that port is busy. Camera access on this loopback address still requires browser permission.
 
-- `npm run dev` (now uses HTTPS via Vite config)
-- `npm run dev:https`
-- `npm run dev:https:lan` (for mobile testing on same network)
-
-Notes:
-
-- Browser may show a certificate warning on first open because this is a local dev certificate.
-- Camera access requires HTTPS or localhost.
+Use `npm run dev:https` for local HTTPS or `npm run dev:https:lan` to listen on the local network. These modes generate a self-signed certificate that browsers may reject. For mobile camera testing, use HTTPS with a certificate the device trusts.

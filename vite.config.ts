@@ -7,17 +7,16 @@ import { componentTagger } from "lovable-tagger";
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
-    host: "::",
-    port: 8080,
-    https: true,
+    host: "127.0.0.1",
+    port: 5173,
     hmr: {
       overlay: false,
     },
   },
   plugins: [
     react(),
-    mode === "development" && basicSsl(),
-    mode === "development" && componentTagger(),
+    mode === "https-local" && basicSsl(),
+    (mode === "development" || mode === "https-local") && componentTagger(),
   ].filter(Boolean),
   resolve: {
     alias: {
