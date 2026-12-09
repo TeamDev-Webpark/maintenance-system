@@ -46,6 +46,7 @@ const CRITICAL_LEVEL: Record<SystemMachineMaster["critical_level"], { label: str
   high: { label: "สูง", pill: "red" },
   medium: { label: "ปานกลาง", pill: "orange" },
   low: { label: "ต่ำ", pill: "gray" },
+  unknown: { label: "ไม่ระบุ", pill: "gray" },
 };
 
 const MACHINE_STATUS: Record<SystemMachineMaster["status"], { label: string; pill: keyof typeof PILL }> = {
@@ -53,6 +54,7 @@ const MACHINE_STATUS: Record<SystemMachineMaster["status"], { label: string; pil
   warning: { label: "เตือน", pill: "amber" },
   down: { label: "หยุดทำงาน", pill: "red" },
   maintenance: { label: "กำลังซ่อมบำรุง", pill: "blue" },
+  unknown: { label: "ไม่ระบุ", pill: "gray" },
 };
 
 function Pill({ tone, children }: { tone: keyof typeof PILL; children: React.ReactNode }) {
@@ -261,7 +263,7 @@ export function SettingsSection() {
   const zones = useMemo(() => Array.from(new Set(machines.map((m) => m.zone))).sort(), [machines]);
 
   const statusCounts = useMemo(() => {
-    const counts: Record<SystemMachineMaster["status"], number> = { operational: 0, warning: 0, down: 0, maintenance: 0 };
+    const counts: Record<SystemMachineMaster["status"], number> = { operational: 0, warning: 0, down: 0, maintenance: 0, unknown: 0 };
     machines.forEach((m) => { counts[m.status] += 1; });
     return counts;
   }, [machines]);

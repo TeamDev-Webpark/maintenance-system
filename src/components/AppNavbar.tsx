@@ -43,6 +43,7 @@ function TrialExpiryDetail({ trial }: { trial: NonNullable<ReturnType<typeof use
 }
 
 const profiles = {
+  pm: { initials: "PM", name: "ผู้วางแผน PM", id: "PM001", department: "Maintenance" },
   admin: { initials: "AD", name: "ผู้จัดการฝ่ายซ่อมบำรุง", id: "ADMIN001", department: "Management" },
   executive: { initials: "EX", name: "วิเชียร ธนบดีทรัพย์", id: "EXEC001", department: "ผู้บริหารระดับสูง" },
   qc: { initials: "QC", name: "ณัฐพงศ์ สุขใจ", id: "QC001", department: "Quality Control" },

@@ -42,6 +42,7 @@ const STATUS_CONFIG: Record<UserStatus, { label: string; cls: string; icon: Reac
 const ROLE_COLOR: Record<UserRole, string> = {
   superadmin: "bg-amber-100 text-amber-800 border-amber-200",
   technician: "bg-blue-100 text-blue-700 border-blue-200",
+  qc: "bg-violet-100 text-violet-700",
   pm:         "bg-violet-100 text-violet-700 border-violet-200",
   admin:      "bg-orange-100 text-orange-700 border-orange-200",
   executive:  "bg-red-100 text-red-700 border-red-200",

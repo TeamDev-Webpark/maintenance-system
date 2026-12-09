@@ -7,6 +7,8 @@
     "dev": "vite",
     "dev:https": "vite --mode https-local",
     "dev:https:lan": "vite --mode https-local --host",
+    "dev:president": "vite --config vite.president.config.ts",
+    "build:president": "vite build --config vite.president.config.ts",
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",

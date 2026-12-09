@@ -16,6 +16,8 @@ import SpareParts from "./pages/SpareParts.tsx";
 import AdminSpareRequests from "./pages/AdminSpareRequests.tsx";
 import TechnicianDetail from "./pages/TechnicianDetail.tsx";
 import TechnicianHistory from "./pages/TechnicianHistory.tsx";
+import QCDashboard from "./pages/QCDashboard";
+import QCRecordDetail from "./pages/QCRecordDetail";
 import PMDashboard from "./pages/PMDashboard";
 import { PMAlerts, PMChecksheets, PMPlanner } from "./features/maintenance/PMChecksheets";
 import { AirJet } from "./features/maintenance/AirJet";
@@ -80,6 +82,17 @@ const App = () => (
               <Route path="/qc/schedule" element={<QCDashboard />} />
               <Route path="/qc/record/:id" element={<QCRecordDetail />} />
             </Route>
+            <Route element={<RequireRole roles={ROUTE_ROLES.pm} />}>
+              <Route path="/pm" element={<PMDashboard />}>
+                <Route index element={<Navigate to="dashboard" replace />} />
+                <Route path="dashboard" element={<PMPlanner />} />
+                <Route path="checksheets" element={<PMChecksheets />} />
+                <Route path="alerts" element={<PMAlerts />} />
+                <Route path="air-jet" element={<AirJet />} />
+                <Route path="machines" element={<MachineRegister />} />
+                <Route path="staff" element={<StaffDirectory />} />
+              </Route>
+            </Route>
             {/* Executive */}
             <Route element={<RequireRole roles={ROUTE_ROLES.executive} />}>
               <Route path="/executive/dashboard" element={<ExecutiveDashboard />} />
@@ -95,6 +108,7 @@ const App = () => (
               <Route path="/superadmin/approvals" element={<Navigate to="/superadmin/dashboard?tab=approvals" replace />} />
               <Route path="/superadmin/settings" element={<Navigate to="/superadmin/dashboard?tab=settings" replace />} />
               <Route path="/superadmin/audit-log" element={<Navigate to="/superadmin/dashboard?tab=audit-log" replace />} />
+              <Route path="/superadmin/pm" element={<Navigate to="/superadmin/dashboard?tab=pm" replace />} />
               <Route path="/superadmin/qc" element={<Navigate to="/superadmin/dashboard?tab=qc" replace />} />
             </Route>
             {/* Work Order Management (Unified Assign + Status) */}

@@ -22,6 +22,11 @@ import {
   TECHNICIAN_MAP,
   MOCK_SPARE_PARTS_EXTENDED,
   isBelowMinimum,
+  stockValue,
+  formatStockPrice,
+  MOCK_QC_SCHEDULES,
+  MOCK_CHECKSHEET_TEMPLATES,
+  MOCK_CHECKSHEET_RECORDS,
   MOCK_PURCHASE_ORDERS,
   MOCK_SPARE_PART_REQUESTS,
   MOCK_USER_APPROVAL_REQUESTS,
@@ -38,7 +43,7 @@ import { SettingsSection } from "@/components/superadmin/SettingsSection";
 import { KpiCard, KpiIcon } from "@/components/KpiCard";
 import { AuditLogSection } from "@/components/superadmin/AuditLogSection";
 import { PMPlanner } from "@/features/maintenance/PMChecksheets";
-import { airJetForm, usePlans } from "@/features/maintenance/data";
+import { usePlans } from "@/features/maintenance/data";
 import SuperadminUserManagement from "./SuperadminUserManagement";
 import DispatchSection from "@/components/superadmin/DispatchSection";
 import { TrialKeysSection } from "@/components/superadmin/TrialKeysSection";
@@ -184,6 +189,8 @@ function OverviewSection({ requests }: { requests: WorkRequest[] }) {
 
   const pendingPO = MOCK_PURCHASE_ORDERS.filter((p) => p.status === "pending").length;
   const pendingUserApproval = MOCK_USER_APPROVAL_REQUESTS.filter((a) => a.status === "pending").length;
+  const [plans] = usePlans();
+  const pmScheduled = plans.filter((plan) => plan.date && plan.status !== "done").length;
   const lowStock = MOCK_SPARE_PARTS_EXTENDED.filter((p) => p.stock === 0 || isBelowMinimum(p)).length;
   const activeUsers = MOCK_SYSTEM_USERS.filter((u) => u.status === "active").length;
   const totalUsers = MOCK_SYSTEM_USERS.length;
@@ -250,7 +257,7 @@ function OverviewSection({ requests }: { requests: WorkRequest[] }) {
               ))}
             </div>
           } />
-        <KpiCard label="อะไหล่ต่ำ/หมด" value={lowStock} sub={`มูลค่าสต็อก ฿${totalSpareValue.toLocaleString("th-TH")}`} accentClass="border-l-amber-500"
+        <KpiCard label="อะไหล่ต่ำ/หมด" value={lowStock} sub={`มูลค่าสต็อก ${formatStockPrice(stockValue(MOCK_SPARE_PARTS_EXTENDED))}`} accentClass="border-l-amber-500"
           visual={<KpiIcon className="bg-amber-50 text-amber-700"><Package /></KpiIcon>} />
       </section>
 
@@ -390,6 +397,7 @@ function OverviewSection({ requests }: { requests: WorkRequest[] }) {
           { label: "ทีมช่าง", value: `${Object.keys(TECHNICIAN_MAP).length} คน`, note: `ทำอยู่ ${doing}` },
           { label: "อะไหล่", value: MOCK_SPARE_PARTS_EXTENDED.length, note: `ค้าง ${MOCK_SPARE_PART_REQUESTS.filter((r) => r.status === "pending").length}` },
           { label: "เช็คชีท", value: `${csTemplates} แบบ`, note: `เสร็จสิ้น ${csCompliance}%` },
+          { label: "PM นัดหมาย", value: pmScheduled, note: "รอดำเนินการ" },
           { label: "QC นัดหมาย", value: qcScheduled, note: `พลาด ${qcMissed}` },
         ].map(({ label, value, note }) => (
           <Card key={label} className="space-y-1 p-4">

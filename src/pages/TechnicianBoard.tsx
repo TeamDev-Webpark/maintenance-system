@@ -40,6 +40,8 @@ const SUB_STATUS_BY_STATUS: Record<Status, SubStatus> = {
   waiting: "waiting-parts",
   doing: "in-progress",
   done: "closed",
+  qc1: "qc-round1",
+  qc2: "qc-round2",
   complete: "finished",
 };
 

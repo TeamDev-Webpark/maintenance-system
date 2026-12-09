@@ -11,9 +11,10 @@ afterEach(() => {
 
 describe("PM workflow in FixFlow", () => {
   it("signs in as PM, reschedules an imported task, and restores it after reload", () => {
+    window.history.replaceState({}, "", "/admin");
     const app = render(<App />);
-    expect(screen.queryByText("QC Officer")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText("PM Planner"));
+    fireEvent.change(screen.getByLabelText("อีเมล"), { target: { value: "pm@fixflow.demo" } });
+    fireEvent.change(screen.getByLabelText("รหัสผ่าน"), { target: { value: "demo1234" } });
     fireEvent.click(screen.getByRole("button", { name: "เข้าสู่ระบบ" }));
     expect(window.location.pathname).toBe("/pm/dashboard");
 
@@ -42,6 +43,7 @@ describe("PM workflow in FixFlow", () => {
   });
 
   it("opens the imported AIR JET FILTER form from the existing Admin route", () => {
+    sessionStorage.setItem("fixflow_user", JSON.stringify({ role: "admin" }));
     window.history.replaceState({}, "", "/admin/checksheet");
     render(<App />);
     expect(screen.getByRole("heading", { name: "บันทึก AIR JET FILTER" })).toBeInTheDocument();

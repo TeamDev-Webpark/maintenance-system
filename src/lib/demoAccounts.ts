@@ -1,6 +1,6 @@
 // บัญชีเดโมและองค์กรตัวอย่าง (ข้อมูลจำลองสำหรับทดสอบเท่านั้น)
 
-export type Role = "technician" | "requester" | "admin" | "qc" | "executive" | "superadmin";
+export type Role = "technician" | "requester" | "admin" | "qc" | "pm" | "executive" | "superadmin";
 export type OrgId = "org-a" | "org-b";
 
 export const DEMO_ORGS: { id: OrgId; name: string }[] = [
@@ -15,6 +15,7 @@ export const ROLE_HOME: Record<Role, string> = {
   requester: "/request",
   admin: "/admin/dashboard",
   qc: "/qc/dashboard",
+  pm: "/pm/dashboard",
   executive: "/executive/dashboard",
   superadmin: "/superadmin/dashboard",
 };
@@ -24,6 +25,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   requester: "ผู้แจ้งซ่อม",
   admin: "ผู้ดูแลระบบ",
   qc: "เจ้าหน้าที่ QC",
+  pm: "ผู้วางแผน PM",
   executive: "ผู้บริหาร",
   superadmin: "Superadmin",
 };
@@ -46,6 +48,7 @@ export interface DemoAccount {
 }
 
 const ORG_A_ACCOUNTS: DemoAccount[] = [
+  { username: "pm", email: "pm@fixflow.demo", role: "pm", orgId: "org-a", emp_id: "PM001", name: "ผู้วางแผน PM", department: "Maintenance" },
   { username: "somsak.t", email: "somsak.t@fixflow.demo", role: "technician", orgId: "org-a", emp_id: "TECH001", name: "สมศักดิ์ ช่างไฟ", department: "Maintenance" },
   { username: "nophon.r", email: "nophon.r@fixflow.demo", role: "requester", orgId: "org-a", emp_id: "REQ042", name: "นภดล ฝ่ายผลิต", department: "ฝ่ายผลิต" },
   { username: "admin", email: "admin@fixflow.demo", role: "admin", orgId: "org-a", emp_id: "ADMIN001", name: "ผู้จัดการฝ่ายซ่อมบำรุง", department: "Management" },

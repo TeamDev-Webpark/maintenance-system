@@ -269,6 +269,8 @@ function StatusPill({ status }: { status: WorkRequest["status"] }) {
     waiting: "bg-rose-100 text-rose-700",
     doing: "bg-cyan-100 text-cyan-700",
     done: "bg-orange-100 text-orange-700",
+    qc1: "bg-violet-100 text-violet-700",
+    qc2: "bg-fuchsia-100 text-fuchsia-700",
     complete: "bg-emerald-100 text-emerald-700",
   };
   return (
@@ -702,76 +704,6 @@ function SpareSection({
 }
 
 
-  const perTemplate = templates.map((t) => {
-    const recs = records.filter((r) => r.template_id === t.template_id);
-    const ok = recs.filter((r) => r.status === "complete").length;
-    return { name: t.name.length > 18 ? t.name.slice(0, 18) + '…' : t.name, total: recs.length, ok, rate: recs.length > 0 ? Math.round((ok / recs.length) * 100) : 0 };
-  });
-
-  return (
-    <div className="space-y-8">
-      <section>
-        <SectionTitle icon={<ClipboardList className="h-4 w-4" />} title="สรุประบบเช็คชีท" />
-        <div className="grid gap-4 grid-cols-2 sm:grid-cols-4">
-          {[
-            { label: "Template ทั้งหมด", value: templates.length, cls: "border-l-indigo-500" },
-            { label: "บันทึกทั้งหมด", value: records.length, cls: "border-l-slate-400" },
-            { label: "พบปัญหา (Flag)", value: flagged, cls: "border-l-red-500" },
-            { label: "Compliance Rate", value: `${complianceRate}%`, cls: complianceRate >= 80 ? "border-l-emerald-500" : "border-l-amber-500" },
-          ].map((k) => (
-            <SharedKpiCard key={k.label} label={k.label} value={k.value} accentClass={k.cls} />
-          ))}
-        </div>
-      </section>
-
-      <section className="grid gap-6 lg:grid-cols-2">
-        <Card className="p-5">
-          <SectionTitle icon={<BarChart3 className="h-4 w-4" />} title="Compliance แต่ละ Template" />
-          <div className="space-y-3">
-            {perTemplate.map((t) => (
-              <div key={t.name} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium flex-1">{t.name}</span>
-                  <span className={cn("font-bold tabular-nums ml-2", t.rate >= 80 ? "text-emerald-600" : "text-amber-600")}>{t.rate}% ({t.ok}/{t.total})</span>
-                </div>
-                <div className="h-2.5 w-full bg-muted rounded-full overflow-hidden">
-                  <div className={cn("h-full rounded-full transition-all duration-700", t.rate >= 80 ? "bg-emerald-400" : "bg-amber-400")} style={{ width: `${t.rate}%` }} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-
-        <Card className="p-5">
-          <SectionTitle icon={<Activity className="h-4 w-4" />} title="บันทึกล่าสุด" />
-          <div className="space-y-2">
-            {records.slice(0, 5).map((rec) => (
-              <div key={rec.record_id} className="flex items-center gap-3 py-1.5 border-b last:border-0">
-                <div className={cn("h-2.5 w-2.5 rounded-full shrink-0", rec.status === "complete" ? "bg-emerald-400" : rec.status === "flagged" ? "bg-red-400" : "bg-amber-400")} />
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-medium truncate">{rec.template_name}</p>
-                  <p className="text-[10px] text-muted-foreground">{rec.completed_by}</p>
-                </div>
-                <span className="text-[10px] text-muted-foreground">{timeAgo(rec.submitted_at)}</span>
-              </div>
-            ))}
-          </div>
-          <Button
-            variant="outline"
-            className="w-full mt-4 gap-1.5 h-11 sm:h-10 text-xs sm:text-sm font-semibold border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-black active:scale-[0.98] transition-all shadow-sm"
-            style={{ color: "#0f172a" }}
-            onClick={() => navigate('/admin/checksheet')}
-          >
-            <ClipboardList className="h-4 w-4 shrink-0" style={{ color: "#334155" }} />
-            <span className="font-semibold" style={{ color: "#0f172a" }}>ไปยังระบบเช็คชีท</span>
-            <ArrowRight className="h-3.5 w-3.5 shrink-0" style={{ color: "#334155" }} />
-          </Button>
-        </Card>
-      </section>
-    </div>
-  );
-}
-
 interface AdminDashboardProps {
   defaultTab?: NavKey;
 }
@@ -870,7 +802,7 @@ export default function AdminDashboard({ defaultTab }: AdminDashboardProps = {})
   }, [requests]);
 
   const statusPipeline = useMemo(() => {
-    const ORDER = ["open", "assess", "waiting", "doing", "done", "complete"] as const;
+    const ORDER = ["open", "assess", "waiting", "doing", "done", "qc1", "qc2", "complete"] as const;
     return ORDER.map((s) => ({ key: s, label: STATUS_LABEL[s], count: requests.filter((r) => r.status === s).length }));
   }, [requests]);
 

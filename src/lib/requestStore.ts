@@ -27,6 +27,8 @@ const STATUS_CHANGE_LABEL: Record<Status, string> = {
   doing: "กำลังซ่อม",
   waiting: "รออะไหล่",
   done: "ปิดงานแล้ว",
+  qc1: "รอตรวจครั้งที่ 1",
+  qc2: "รอตรวจครั้งที่ 2",
   complete: "เสร็จสิ้น",
 };
 
@@ -36,6 +38,8 @@ const DEFAULT_SUB_STATUS_BY_STATUS: Record<Status, SubStatus> = {
   doing: "in-progress",
   waiting: "waiting-parts",
   done: "closed",
+  qc1: "qc-round1",
+  qc2: "qc-round2",
   complete: "finished",
 };
 
