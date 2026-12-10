@@ -11,6 +11,11 @@ const adminToken = process.env.MAINTENANCE_TRIAL_ADMIN_TOKEN;
 if (!password || !adminToken || adminToken.length < 32) {
   throw new Error('Set MAINTENANCE_DB_PASSWORD and MAINTENANCE_TRIAL_ADMIN_TOKEN (at least 32 characters).');
 }
+// Optional password the owner chose for the superadmin sign-in page.
+const adminPassword = process.env.MAINTENANCE_SUPERADMIN_PASSWORD || '';
+if (adminPassword && adminPassword.length < 12) {
+  throw new Error('MAINTENANCE_SUPERADMIN_PASSWORD needs at least 12 characters.');
+}
 
 const db = mysql.createPool({
   host: '127.0.0.1',
@@ -130,12 +135,26 @@ function requireAdmin(request) {
   }
 }
 
+// A short password can be guessed, so wrong tries are limited. One counter: every caller is this machine.
+const ADMIN_MAX_FAILURES = 5;
+const ADMIN_LOCK_MS = 5 * 60 * 1000;
+let adminFailures = 0;
+let adminLockedUntil = 0;
+
 async function adminLogin(request) {
   const { email, password } = await jsonBody(request);
-  if (email !== 'superadmin@fixflow.demo' || typeof password !== 'string'
-    || !timingSafeEqual(hash(password), hash(adminToken))) {
-    throw new ApiError(401, 'invalid_credentials');
+  if (Date.now() < adminLockedUntil) throw new ApiError(429, 'too_many_attempts');
+  const matches = email === 'superadmin@fixflow.demo' && typeof password === 'string'
+    && [adminPassword, adminToken].some((secret) => secret && timingSafeEqual(hash(password), hash(secret)));
+  if (!matches) {
+    adminFailures += 1;
+    if (adminFailures >= ADMIN_MAX_FAILURES) {
+      adminFailures = 0;
+      adminLockedUntil = Date.now() + ADMIN_LOCK_MS;
+    }
+    throw new ApiError(401, 'invalid_admin_credentials');
   }
+  adminFailures = 0;
   for (const [key, expires] of adminSessions) {
     if (expires <= Date.now()) adminSessions.delete(key);
   }

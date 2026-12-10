@@ -16,6 +16,8 @@ const messages: Record<string, string> = {
   trial_account_status_conflict: "สถานะบัญชีเปลี่ยนไปแล้ว กรุณาโหลดรายการใหม่",
   trial_account_not_found: "ไม่พบบัญชีทดลองใช้",
   invalid_credentials: "อีเมลหรือรหัสทดลองใช้ไม่ถูกต้อง",
+  invalid_admin_credentials: "อีเมลหรือรหัสผ่านผู้ดูแลไม่ถูกต้อง",
+  too_many_attempts: "ใส่รหัสผิดหลายครั้ง กรุณารอ 5 นาทีแล้วลองใหม่",
   invalid_login_request: "กรุณาตรวจสอบอีเมลและรหัสทดลองใช้",
   invalid_organization_email: "กรุณากรอกอีเมลและชื่อองค์กรให้ถูกต้อง",
   role_not_allowed: "บทบาทปัจจุบันไม่มีสิทธิ์ทำรายการนี้",
