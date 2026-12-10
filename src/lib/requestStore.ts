@@ -1,8 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { readBrowserStorage } from "./browserStorage";
-import { getSessionUser, scopedDemoKey } from "./demoAccounts";
-import { toWorkRequest, trialApi, useServerTrial, type ServerOrder } from "./trialApi";
+import { readBrowserStorage, writeBrowserStorage } from "./browserStorage";
+import { scopedDemoKey } from "./demoAccounts";
 import { INSPECTION_KEY, inspectionWorkRequest, readInspections } from "../features/maintenance/inspectionData";
 import {
   MOCK_REQUESTS_WITH_TIMELINE,
@@ -70,63 +69,26 @@ function normalizeRequest(request: WorkRequest): WorkRequest {
   };
 }
 
-// With the database, repair orders come from the API instead of the sample list.
-const seedRequests = () => (useServerTrial ? [] : MOCK_REQUESTS_WITH_TIMELINE.map(normalizeRequest));
-state = seedRequests();
-
-type RequestInput = {
-  asset_name: string;
-  asset_location: string;
-  issue_summary: string;
-  priority: Priority;
-  category: WorkRequest["category"];
-  reported_by: string;
-  reported_by_id?: string;
-  reported_by_department?: string;
-  attachments?: RequestAttachment[];
-  request_details?: RequestDetails;
-};
-
-// Fields the database has no column for stay in this browser, keyed by request.
-const EXTRAS_KEY = "fixflow:db-extras";
-const SERVER_FIELDS = ["status", "sub_status", "priority", "assigned_to", "status_timeline", "assessment_report"];
-const isDatabaseRequest = (id: string) => useServerTrial && !id.startsWith("REQ-PM-");
-const readExtras = () => readBrowserStorage<Record<string, Partial<WorkRequest>>>(EXTRAS_KEY, {});
-
-function saveExtras(id: string, patch: Partial<WorkRequest>) {
-  const local = Object.fromEntries(Object.entries(patch).filter(([field]) => !SERVER_FIELDS.includes(field)));
-  if (!Object.keys(local).length) return;
-  try {
-    const all = readExtras();
-    localStorage.setItem(EXTRAS_KEY, JSON.stringify({ ...all, [id]: { ...all[id], ...local } }));
-  } catch {
-    toast.error("บันทึกข้อมูลเสริมของใบแจ้งซ่อมลงเบราว์เซอร์ไม่สำเร็จ");
-  }
-}
-
-function fromServer(order: ServerOrder): WorkRequest {
-  const user = getSessionUser();
-  const mine = user?.email !== undefined && order.reported_by === user.email;
-  return {
-    ...toWorkRequest(order),
-    ...(mine && { reported_by: user.name ?? order.reported_by, reported_by_id: user.emp_id }),
-    ...readExtras()[order.request_id],
-  };
-}
-
-// Changes are sent one at a time so a later one cannot overtake an earlier one.
-let pending: Promise<unknown> = Promise.resolve();
-
-function sendUpdate(id: string, changes: Record<string, unknown>) {
-  if (!isDatabaseRequest(id) || !Object.keys(changes).length) return;
-  pending = pending
-    .then(() => trialApi("work-order/update", { body: { request_id: id, ...changes } }))
-    .catch((error: Error) => {
-      toast.error(error.message);
-      return requestStore.refresh().catch(() => undefined);
-    });
-}
 const PM_REPAIRS_KEY = "fixflow:pm-repair-updates";
+const REQUESTS_KEY = "fixflow:requests";
+
+// Repair orders stay in this browser; the sample list is the starting point.
+function savedRequests(): WorkRequest[] {
+  return readBrowserStorage(scopedDemoKey(REQUESTS_KEY), MOCK_REQUESTS_WITH_TIMELINE).map(normalizeRequest);
+}
+
+function saveRequests() {
+  const own = state.filter((item) => !item.request_id.startsWith("REQ-PM-"));
+  const key = scopedDemoKey(REQUESTS_KEY);
+  if (writeBrowserStorage(key, own)) return;
+  // Attached files are what fills the browser's storage; keep the orders without them.
+  const withoutFiles = own.map((item) => ({ ...item, attachments: [] }));
+  toast.error(writeBrowserStorage(key, withoutFiles)
+    ? "พื้นที่เบราว์เซอร์เต็ม บันทึกใบแจ้งซ่อมแล้วแต่ไม่ได้เก็บไฟล์แนบ"
+    : "บันทึกใบแจ้งซ่อมลงเบราว์เซอร์ไม่สำเร็จ");
+}
+
+state = savedRequests();
 let requestScope = PM_REPAIRS_KEY;
 const requestsByScope = new Map<string, WorkRequest[]>();
 
@@ -150,7 +112,7 @@ function refreshPMChecksheets() {
   const nextScope = scopedDemoKey(PM_REPAIRS_KEY);
   if (nextScope !== requestScope) {
     requestsByScope.set(requestScope, state);
-    state = requestsByScope.get(nextScope) ?? seedRequests();
+    state = requestsByScope.get(nextScope) ?? savedRequests();
     requestScope = nextScope;
   }
   const saved = readPMRepairUpdates();
@@ -178,38 +140,17 @@ function emit() {
 syncPMChecksheets();
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (event) => {
+    // Another tab saved repair orders: take its list so this one does not overwrite it.
+    if (event.key === scopedDemoKey(REQUESTS_KEY)) {
+      state = [...state.filter((item) => item.request_id.startsWith("REQ-PM-")), ...savedRequests()];
+      emit();
+    }
     if (event.key === scopedDemoKey(INSPECTION_KEY) || event.key === scopedDemoKey(PM_REPAIRS_KEY) || event.key === null) syncPMChecksheets();
   });
 }
 
 export const requestStore = {
   syncPMChecksheets,
-  /** Waits until queued changes have reached the database. */
-  flush: () => pending,
-  async refresh() {
-    if (!useServerTrial) return;
-    await pending;
-    const { work_orders } = await trialApi<{ work_orders: ServerOrder[] }>("work-orders");
-    refreshRequestScope();
-    state = [...state.filter((item) => item.request_id.startsWith("REQ-PM-")), ...work_orders.map(fromServer)];
-    emit();
-  },
-  /** Saves a new request: to the database when connected, otherwise to the browser. */
-  async create(input: RequestInput, idempotencyKey: string): Promise<WorkRequest> {
-    if (!useServerTrial) return this.add(input);
-    const { asset_name, asset_location, issue_summary, priority, category, request_details } = input;
-    const { work_order } = await trialApi<{ work_order: ServerOrder }>("work-order/create", {
-      body: { asset_name, asset_location, issue_summary, priority, category, request_details, idempotency_key: idempotencyKey },
-    });
-    saveExtras(work_order.request_id, {
-      attachments: input.attachments,
-      reported_by_id: input.reported_by_id,
-      reported_by_department: input.reported_by_department,
-    });
-    // The order is saved even if reloading the list fails.
-    await this.refresh().catch(() => undefined);
-    return state.find((item) => item.request_id === work_order.request_id) ?? fromServer(work_order);
-  },
   getAll(): WorkRequest[] {
     refreshRequestScope();
     return state;
@@ -218,7 +159,18 @@ export const requestStore = {
     listeners.add(l);
     return () => listeners.delete(l);
   },
-  add(input: RequestInput): WorkRequest {
+  add(input: {
+    asset_name: string;
+    asset_location: string;
+    issue_summary: string;
+    priority: Priority;
+    category: WorkRequest["category"];
+    reported_by: string;
+    reported_by_id?: string;
+    reported_by_department?: string;
+    attachments?: RequestAttachment[];
+    request_details?: RequestDetails;
+  }): WorkRequest {
     refreshRequestScope();
     const seq = String(state.length + 1).padStart(3, "0");
     const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
@@ -235,6 +187,7 @@ export const requestStore = {
     };
     const normalized = normalizeRequest(newReq);
     state = [normalized, ...state];
+    saveRequests();
     emit();
     return normalized;
   },
@@ -242,12 +195,8 @@ export const requestStore = {
     refreshRequestScope();
     state = state.map((r) => (r.request_id === id ? { ...r, ...patch } : r));
     savePMRepairUpdate(id);
+    saveRequests();
     emit();
-    if (isDatabaseRequest(id)) {
-      saveExtras(id, patch);
-      const { status, priority, assigned_to } = patch;
-      sendUpdate(id, JSON.parse(JSON.stringify({ status, priority, assigned_to })));
-    }
   },
   setAssessmentReport(id: string, assessmentReport: AssessmentReport) {
     this.update(id, { assessment_report: assessmentReport });
@@ -307,17 +256,8 @@ export const requestStore = {
       };
     });
     savePMRepairUpdate(id);
+    saveRequests();
     emit();
-    if (isDatabaseRequest(id)) {
-      const changed = state.find((item) => item.request_id === id);
-      if (!changed) return;
-      saveExtras(id, { requester_notifications: changed.requester_notifications });
-      sendUpdate(id, {
-        status,
-        ...(technicianId && /^TECH\d{3}$/.test(technicianId) && { assigned_to: technicianId }),
-        ...(options?.note && { note: options.note.slice(0, 500) }),
-      });
-    }
   },
   markRequesterNotificationsRead(requestId: string, notificationIds: string[]) {
     refreshRequestScope();
@@ -334,9 +274,8 @@ export const requestStore = {
       };
     });
     savePMRepairUpdate(requestId);
+    saveRequests();
     emit();
-    const changed = state.find((item) => item.request_id === requestId);
-    if (changed && isDatabaseRequest(requestId)) saveExtras(requestId, { requester_notifications: changed.requester_notifications });
   },
 };
 

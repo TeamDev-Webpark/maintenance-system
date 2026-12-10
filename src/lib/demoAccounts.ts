@@ -89,6 +89,8 @@ export interface SessionUser {
   skills?: string[];
   /** มีเมื่อเข้าด้วยอีเมล + รหัสทดลองใช้ (คนนอกองค์กร) */
   trial?: { code: string; email: string };
+  /** Set for a server trial sign-in: keeps each organization's browser data apart. */
+  scope?: string;
   superadminPreview?: Omit<SessionUser, "superadminPreview" | "trial"> & { role: "superadmin" };
 }
 
@@ -104,6 +106,7 @@ export function getSessionUser(): SessionUser | null {
 
 /** Keeps data from a trial key separate from the existing staff demo data. */
 export function scopedDemoKey(key: string): string {
-  const trial = getSessionUser()?.trial;
-  return trial ? `${key}:trial:${encodeURIComponent(trial.code)}` : key;
+  const user = getSessionUser();
+  const owner = user?.trial?.code ?? user?.scope;
+  return owner ? `${key}:trial:${encodeURIComponent(owner)}` : key;
 }

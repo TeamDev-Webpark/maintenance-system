@@ -531,12 +531,8 @@ const RequestForm = () => {
     }
   };
 
-  const [saving, setSaving] = useState(false);
-  const draftRequest = useRef<{ fingerprint: string; key: string } | null>(null);
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return;
     if (step < 4) {
       goNext();
       return;
@@ -581,7 +577,7 @@ const RequestForm = () => {
       additional_note: additionalNote.trim(),
     };
 
-    const order = {
+    const created = requestStore.add({
       asset_name: `${assetId.trim()} · ${assetType.trim()}`,
       asset_location: location,
       issue_summary: `${issueMessage.trim()} — ${issueDescription.trim()}`,
@@ -592,21 +588,7 @@ const RequestForm = () => {
       reported_by_department: currentDepartment,
       attachments,
       request_details: details,
-    };
-    // The same key on a retry stops the database from saving the request twice.
-    const fingerprint = JSON.stringify([order.asset_name, order.asset_location, order.issue_summary, priority, category]);
-    if (draftRequest.current?.fingerprint !== fingerprint) draftRequest.current = { fingerprint, key: crypto.randomUUID() };
-    let created: WorkRequest;
-    setSaving(true);
-    try {
-      created = await requestStore.create(order, draftRequest.current.key);
-    } catch (cause) {
-      notify.error((cause as Error).message);
-      return;
-    } finally {
-      setSaving(false);
-    }
-    draftRequest.current = null;
+    });
     notify.success(`ส่งคำขอสำเร็จ — ${created.request_id}`, {
       description: "งานถูกส่งเข้ากระดานช่างเรียบร้อยแล้ว",
     });
@@ -1943,7 +1925,7 @@ const RequestForm = () => {
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               ) : (
-                <Button key="send" type="submit" variant="hero" className="h-12 px-7 text-base" disabled={saving}>
+                <Button key="send" type="submit" variant="hero" className="h-12 px-7 text-base">
                   <Send className="h-4 w-4" />
                   ส่งใบแจ้งซ่อม
                 </Button>

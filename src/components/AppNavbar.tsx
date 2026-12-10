@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowLeftRight, ChevronDown, Clock, LogOut, Menu, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { DB_ORG_KEY, isAdminSession, trialApi, useServerTrial } from "@/lib/trialApi";
+import { isAdminSession, trialApi, useServerTrial } from "@/lib/trialApi";
 import { useServerIdentity } from "@/components/DatabaseSession";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -92,7 +92,6 @@ export function AppNavbar({
   const id = session?.emp_id || defaults.id;
   const department = activeRole === "superadmin" ? defaults.department : session?.department || defaults.department;
   const details = identity?.email ?? `${id} · ${department}`;
-  const organizations = isAdminSession() ? identity?.organizations ?? [] : [];
   const previewRole = (nextRole: Role) => {
     const current = getSessionUser();
     if (current?.role !== "superadmin" || current.trial || !PREVIEW_ROLES.includes(nextRole)) return;
@@ -218,16 +217,6 @@ export function AppNavbar({
                     <ArrowLeftRight aria-hidden="true" className="h-4 w-4" />
                     กลับเป็น Superadmin
                   </button>
-                )}
-                {organizations.length > 0 && (
-                  <label className="block space-y-1 px-1 py-2 text-xs text-muted-foreground">
-                    องค์กรที่กำลังดู (ข้อมูลจากฐานข้อมูล)
-                    <select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground"
-                      defaultValue={sessionStorage.getItem(DB_ORG_KEY) ?? undefined}
-                      onChange={(event) => { sessionStorage.setItem(DB_ORG_KEY, event.target.value); window.location.reload(); }}>
-                      {organizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
-                    </select>
-                  </label>
                 )}
                 {trial && (
                   <button

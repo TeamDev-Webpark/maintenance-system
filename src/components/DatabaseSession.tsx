@@ -2,35 +2,25 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { Navigate, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { accountFor, getSessionUser, SESSION_KEY } from "@/lib/demoAccounts";
-import { syncInventory } from "@/lib/inventoryStorage";
-import { requestStore } from "@/lib/requestStore";
-import { DB_ORG_KEY, isAdminSession, trialApi, TrialApiError, type TrialIdentity, type TrialOrganization } from "@/lib/trialApi";
+import { isAdminSession, trialApi, TrialApiError, type TrialIdentity } from "@/lib/trialApi";
 
-export type ServerIdentity = TrialIdentity & { organizations?: TrialOrganization[] };
-
-const IdentityContext = createContext<ServerIdentity | null>(null);
+const IdentityContext = createContext<TrialIdentity | null>(null);
 export const useServerIdentity = () => useContext(IdentityContext);
 
 const DENIED = ["session_required", "session_unavailable", "admin_authorization_required"];
 
-async function adminIdentity(signal: AbortSignal): Promise<ServerIdentity> {
+async function adminIdentity(signal: AbortSignal): Promise<TrialIdentity> {
   const identity = await trialApi<TrialIdentity>("admin-session", { signal });
-  const { organizations } = await trialApi<{ organizations: TrialOrganization[] }>("organizations", { signal });
-  const stored = sessionStorage.getItem(DB_ORG_KEY);
-  if (!organizations.some((org) => org.id === stored)) {
-    if (organizations[0]) sessionStorage.setItem(DB_ORG_KEY, organizations[0].id);
-    else sessionStorage.removeItem(DB_ORG_KEY);
-  }
   if (!isAdminSession()) sessionStorage.setItem(SESSION_KEY, JSON.stringify(accountFor("superadmin", "org-a")));
-  return { ...identity, organizations };
+  return identity;
 }
 
 // The server session is the authority; the browser copy only tells the screens which role to show.
-async function trialIdentity(signal: AbortSignal): Promise<ServerIdentity> {
+async function trialIdentity(signal: AbortSignal): Promise<TrialIdentity> {
   const identity = await trialApi<TrialIdentity>("session", { signal });
   if (identity.role) {
     const account = accountFor(identity.role, "org-a");
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ ...account, name: identity.name || account.name, email: identity.email }));
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ ...account, name: identity.name || account.name, email: identity.email, scope: identity.email }));
   }
   return identity;
 }
@@ -45,9 +35,9 @@ async function loadIdentity(signal: AbortSignal) {
   }
 }
 
-/** Wraps every signed-in page: checks the server session, then loads the data the database holds. */
+/** Wraps every signed-in page: checks the server session, before showing it. */
 export function DatabaseSession({ picker = false, children }: { picker?: boolean; children: ReactNode }) {
-  const [identity, setIdentity] = useState<ServerIdentity | null>(null);
+  const [identity, setIdentity] = useState<TrialIdentity | null>(null);
   const [failure, setFailure] = useState<"denied" | "offline" | null>(null);
   const [checkedPath, setCheckedPath] = useState("");
   const { pathname } = useLocation();
@@ -57,10 +47,6 @@ export function DatabaseSession({ picker = false, children }: { picker?: boolean
     (async () => {
       try {
         const next = await loadIdentity(controller.signal);
-        if (controller.signal.aborted) return;
-        if (next.role !== null) {
-          await Promise.all([requestStore.refresh(), syncInventory()]).catch((error: Error) => toast.error(error.message));
-        }
         if (controller.signal.aborted) return;
         setIdentity(next);
         setFailure(null);
@@ -76,7 +62,7 @@ export function DatabaseSession({ picker = false, children }: { picker?: boolean
   useEffect(() => {
     // Coming back to this window: another browser may have taken the session over since.
     const refresh = () => {
-      void requestStore.refresh().catch((error: unknown) => {
+      void trialApi(isAdminSession() ? "admin-session" : "session").catch((error: unknown) => {
         if (!(error instanceof TrialApiError) || !DENIED.includes(error.code)) return;
         toast.error(error.message);
         setFailure("denied");
