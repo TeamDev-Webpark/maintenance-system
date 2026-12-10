@@ -40,7 +40,7 @@ const LoginSplit = () => {
           <div className="mt-8 w-full border-t border-white/10 pt-6">
             <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-primary-foreground/50">ทุกบทบาทในระบบเดียว</p>
             <div className="grid grid-cols-3 gap-2">
-              {ROLE_CARDS.map((r) => (
+              {ROLE_CARDS.filter((r) => r.role !== "qc").map((r) => (
                 <span key={r.role} className="flex min-w-0 flex-col items-center gap-1.5 rounded-xl bg-white/[0.07] px-2 py-3 text-xs font-medium ring-1 ring-inset ring-white/10">
                   <span className="text-brand">{r.icon}</span>
                   <span className="truncate opacity-85">{r.title}</span>
