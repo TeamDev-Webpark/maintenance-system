@@ -1,6 +1,6 @@
 import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { StaffDirectory } from "@/features/maintenance/Registers";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
@@ -29,7 +29,6 @@ import {
   USER_STATUS_LABEL,
   timeAgo,
 } from "@/lib/mockData";
-import { trialApi, useServerTrial } from "@/lib/trialApi";
 import { toast } from "sonner";
 import { KpiCard, KpiIcon } from "@/components/KpiCard";
 
@@ -310,41 +309,7 @@ interface SuperadminUserManagementProps {
 
 export default function SuperadminUserManagement({ embedded = false }: SuperadminUserManagementProps = {}) {
   const navigate = useNavigate();
-  const [demoUsers, setUsers] = useState<SystemUser[]>(MOCK_SYSTEM_USERS);
-  type TrialAccount = { id: string; name: string; email: string; role: UserRole | null; status: UserStatus; lastLogin: string | null };
-  const [accounts, setAccounts] = useState<TrialAccount[]>();
-  const [loadError, setLoadError] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!useServerTrial) return;
-    const controller = new AbortController();
-    trialApi<{ accounts: TrialAccount[] }>("admin/users", { signal: controller.signal })
-      .then(({ accounts }) => setAccounts(accounts))
-      .catch((error: Error) => { if (!controller.signal.aborted) setLoadError(error.message); });
-    return () => controller.abort();
-  }, []);
-  const accountsById = useMemo(() => new Map(accounts?.map((account) => [account.id, account])), [accounts]);
-  const users = useMemo(() => useServerTrial
-    ? (accounts ?? []).map((account): SystemUser => ({
-        user_id: account.id, name: account.name, email: account.email, status: account.status,
-        role: account.role ?? "requester", emp_id: "", username: "", department: "", position: "",
-        phone: "", created_at: "", last_login: account.lastLogin ?? "",
-      }))
-    : demoUsers, [accounts, demoUsers]);
-
-  async function changeTrialStatus(account: TrialAccount) {
-    setBusy(true);
-    try {
-      const { status } = await trialApi<{ status: UserStatus }>("admin/users/status", {
-        body: { id: account.id, action: account.status === "active" ? "pause" : "resume" },
-      });
-      setAccounts((current) => current?.map((row) => row.id === account.id ? { ...row, status, role: null } : row));
-    } catch (error) {
-      toast.error((error as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const [users, setUsers] = useState<SystemUser[]>(MOCK_SYSTEM_USERS);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<UserRole | "all">("all");
   const [statusFilter, setStatusFilter] = useState<UserStatus | "all">("all");
@@ -358,11 +323,11 @@ export default function SuperadminUserManagement({ embedded = false }: Superadmi
         || u.emp_id.toLowerCase().includes(search.toLowerCase())
         || u.username.toLowerCase().includes(search.toLowerCase())
         || u.email.toLowerCase().includes(search.toLowerCase());
-      const matchRole = roleFilter === "all" || (useServerTrial ? accountsById.get(u.user_id)?.role : u.role) === roleFilter;
+      const matchRole = roleFilter === "all" || u.role === roleFilter;
       const matchStatus = statusFilter === "all" || u.status === statusFilter;
       return matchSearch && matchRole && matchStatus;
     });
-  }, [users, search, roleFilter, statusFilter, accountsById]);
+  }, [users, search, roleFilter, statusFilter]);
   const pagination = useTablePagination(filtered, JSON.stringify([search, roleFilter, statusFilter]));
 
   // Stats
@@ -423,7 +388,7 @@ export default function SuperadminUserManagement({ embedded = false }: Superadmi
   return (
     <div className={cn(!embedded && "min-h-screen bg-background")}>
       {/* ── Header (Standalone only) ── */}
-      {!embedded && !useServerTrial && (
+      {!embedded && (
         <header className="sticky top-0 z-30 bg-gradient-primary text-primary-foreground shadow-md">
           <div className="px-4 py-3 flex items-center gap-3 text-white">
             <Button variant="ghost" size="icon" className="text-white hover:bg-white/10" onClick={() => navigate("/superadmin/dashboard")}>
@@ -452,7 +417,7 @@ export default function SuperadminUserManagement({ embedded = false }: Superadmi
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 bg-card p-4 rounded-2xl border border-border/80 shadow-2xs">
           <div>
             <h2 className="text-base font-bold text-foreground">จัดการบัญชีและสิทธิ์ผู้ใช้งาน</h2>
-            <p className="text-xs text-muted-foreground">{useServerTrial ? "ค้นหาบัญชีองค์กร ดูบทบาทของเซสชัน และพักหรือเปิดสิทธิ์ทดลองใช้" : "กำหนดบทบาท สิทธิ์การเข้าถึง และสถานะการใช้งานของบุคลากรในระบบ"}</p>
+            <p className="text-xs text-muted-foreground">กำหนดบทบาท สิทธิ์การเข้าถึง และสถานะการใช้งานของบุคลากรในระบบ</p>
           </div>
           <Button
             size="sm"
@@ -465,13 +430,10 @@ export default function SuperadminUserManagement({ embedded = false }: Superadmi
       )}
 
       <div className={cn(embedded ? "space-y-4" : "max-w-7xl mx-auto p-6 space-y-6")}>
-        {!useServerTrial && <details className="rounded-xl border bg-card p-4">
+        <details className="rounded-xl border bg-card p-4">
           <summary className="cursor-pointer font-semibold">ทะเบียนบุคลากรจาก Excel</summary>
           <div className="maintenance-workspace mt-4"><StaffDirectory /></div>
-        </details>}
-        {loadError && <p role="alert">{loadError}</p>}
-        {useServerTrial && !accounts && !loadError && <p role="status">กำลังโหลดบัญชีจาก MySQL</p>}
-        {(!useServerTrial || accounts) && <>
+        </details>
         {/* ── Stats ── */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           {[
@@ -519,7 +481,7 @@ export default function SuperadminUserManagement({ embedded = false }: Superadmi
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">ทุก Role</SelectItem>
-                  {ALL_ROLES.filter((role) => !useServerTrial || role !== "superadmin").map((r) => <SelectItem key={r} value={r}>{ROLE_LABEL[r]}</SelectItem>)}
+                  {ALL_ROLES.map((r) => <SelectItem key={r} value={r}>{ROLE_LABEL[r]}</SelectItem>)}
                 </SelectContent>
               </Select>
 
@@ -568,7 +530,6 @@ export default function SuperadminUserManagement({ embedded = false }: Superadmi
                 ) : (
                   pagination.rows.map((user, i) => {
                     const stCfg = STATUS_CONFIG[user.status];
-                    const account = accountsById.get(user.user_id);
                     return (
                       <tr
                         key={user.user_id}
@@ -609,15 +570,9 @@ export default function SuperadminUserManagement({ embedded = false }: Superadmi
                             {stCfg.icon} {stCfg.label}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-xs text-muted-foreground hidden lg:table-cell">{user.last_login ? timeAgo(user.last_login) : "—"}</td>
+                        <td className="px-4 py-3 text-xs text-muted-foreground hidden lg:table-cell">{timeAgo(user.last_login)}</td>
                         <td className="px-4 py-3 text-right">
-                          {account ? (
-                            account.status !== "inactive" && (
-                              <Button size="sm" variant="outline" disabled={busy} onClick={() => void changeTrialStatus(account)}>
-                                {account.status === "active" ? "พักสิทธิ์" : "เปิดสิทธิ์อีกครั้ง"}
-                              </Button>
-                            )
-                          ) : <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                             <Button
                               variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-primary"
                               onClick={() => setViewUser(user)}
@@ -638,7 +593,7 @@ export default function SuperadminUserManagement({ embedded = false }: Superadmi
                                 <Trash2 className="h-4 w-4" />
                               </Button>
                             )}
-                          </div>}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -649,7 +604,6 @@ export default function SuperadminUserManagement({ embedded = false }: Superadmi
             <TablePagination pagination={pagination} />
           </div>
         </Card>
-        </>}
       </div>
 
       {/* Modals */}

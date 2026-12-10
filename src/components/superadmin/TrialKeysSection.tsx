@@ -73,6 +73,8 @@ async function copyText(text: string, done: string) {
   }
 }
 
+const keyName = (k: TrialKey) => (useServerTrial ? k.email : k.code);
+
 const copyKey = (code: string) => copyText(code, `คัดลอกรหัส ${code} แล้ว`);
 
 const inviteText = (k: TrialKey) =>
@@ -129,6 +131,7 @@ export function TrialKeysSection() {
   const [createOpen, setCreateOpen] = useState(false);
   const [detailCode, setDetailCode] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const [reissued, setReissued] = useState<TrialKey | null>(null);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | TrialKeyStatus>("all");
   const [currentPage, setCurrentPage] = useState(1);
@@ -158,32 +161,79 @@ export function TrialKeysSection() {
 
   const detail = detailCode ? state.keys.find((k) => k.code === detailCode) : undefined;
 
+  // Keys held in the database are changed through the API; the code itself is never readable again.
+  const change = (k: TrialKey, action: string, done: string, days?: number) => {
+    trialApi("admin/users/status", { body: { id: k.code, action, days } })
+      .then(() => { setRevision((value) => value + 1); toast.success(done); })
+      .catch((cause: Error) => toast.error(cause.message));
+  };
+  const store = useServerTrial
+    ? {
+      pause: (k: TrialKey) => change(k, "pause", `หยุดการทดลองของ ${k.email} ชั่วคราวแล้ว`),
+      resume: (k: TrialKey) => change(k, "resume", `เปิดการทดลองของ ${k.email} ต่อแล้ว`),
+      extend: (k: TrialKey, days: number) => change(k, "extend", `ขยายเวลาให้ ${k.email} อีก ${days} วันทำการแล้ว`, days),
+      end: (k: TrialKey) => change(k, "end", `สิ้นสุดการทดลองของ ${k.email} แล้ว`),
+      revoke: (k: TrialKey) => change(k, "revoke", `ยกเลิกรหัสของ ${k.email} แล้ว`),
+    }
+    : {
+      pause: (k: TrialKey) => trialStore.pause(k.code) && toast.success(`หยุดการทดลองของ ${k.email} ชั่วคราวแล้ว`),
+      resume: (k: TrialKey) => trialStore.resume(k.code) && toast.success(`เปิดการทดลองของ ${k.email} ต่อแล้ว`),
+      extend: (k: TrialKey, days: number) =>
+        trialStore.extend(k.code, days) && toast.success(`ขยายเวลาให้ ${k.email} อีก ${days} วันทำการแล้ว`),
+      end: (k: TrialKey) => trialStore.endNow(k.code) && toast.success(`สิ้นสุดการทดลองของ ${k.email} แล้ว`),
+      revoke: (k: TrialKey) => trialStore.revokeKey(k.code) && toast.success(`ยกเลิกรหัส ${k.code} แล้ว`),
+    };
+
+  const reissue = (k: TrialKey) => {
+    trialApi<{ key: string }>("admin/users/status", { body: { id: k.code, action: "reissue" } })
+      .then(({ key }) => { setReissued({ ...k, code: key }); setRevision((value) => value + 1); })
+      .catch((cause: Error) => toast.error(cause.message));
+  };
+
+  const removeFromDatabase = async (ids: string[]) => {
+    const results = await Promise.allSettled(ids.map((id) => trialApi("admin/users/status", { body: { id, action: "revoke" } })));
+    const failed = results.filter((result) => result.status === "rejected").length;
+    if (failed) toast.error(`ลบไม่สำเร็จ ${failed} รายการ`);
+    else toast.success(`ลบรหัส ${ids.length} รายการแล้ว`);
+    if (detailCode && ids.includes(detailCode)) setDetailCode(null);
+    setRevision((value) => value + 1);
+  };
+
   // ── คำสั่ง (ที่ต้องยืนยันก่อน) ─────────────────────────────────────────
   const actions = {
-    pause: (k: TrialKey) => trialStore.pause(k.code) && toast.success(`หยุดการทดลองของ ${k.email} ชั่วคราวแล้ว`),
-    resume: (k: TrialKey) => trialStore.resume(k.code) && toast.success(`เปิดการทดลองของ ${k.email} ต่อแล้ว`),
-    extend: (k: TrialKey, days: number) =>
-      trialStore.extend(k.code, days) && toast.success(`ขยายเวลาให้ ${k.email} อีก ${days} วันทำการแล้ว`),
+    pause: store.pause,
+    resume: store.resume,
+    extend: store.extend,
     end: (k: TrialKey) =>
       setConfirm({
         title: "สิ้นสุดการทดลองทันที?",
         description: `${k.email} จะเข้าระบบไม่ได้ทันที (ต่ออายุภายหลังได้)`,
         action: "สิ้นสุดการทดลอง",
-        run: () => trialStore.endNow(k.code) && toast.success(`สิ้นสุดการทดลองของ ${k.email} แล้ว`),
+        run: () => store.end(k),
       }),
     revoke: (k: TrialKey) =>
       setConfirm({
-        title: `ยกเลิกรหัส ${k.code}?`,
+        title: useServerTrial ? `ยกเลิกรหัสของ ${k.email}?` : `ยกเลิกรหัส ${k.code}?`,
         description: `${k.email} จะใช้รหัสนี้เข้าระบบไม่ได้ ย้อนกลับไม่ได้`,
         action: "ยกเลิกรหัส",
-        run: () => trialStore.revokeKey(k.code) && toast.success(`ยกเลิกรหัส ${k.code} แล้ว`),
+        run: () => store.revoke(k),
+      }),
+    reissue: (k: TrialKey) =>
+      setConfirm({
+        title: `ออกรหัสใหม่ให้ ${k.email}?`,
+        description: "รหัสเดิมจะใช้ไม่ได้ และผู้ที่เข้าใช้อยู่จะถูกออกจากระบบ เวลาทดลองที่เหลือเท่าเดิม",
+        action: "ออกรหัสใหม่",
+        run: () => reissue(k),
       }),
     remove: (codes: string[], title: string) =>
       setConfirm({
         title,
-        description: "ลบออกจากรายการถาวร ย้อนกลับไม่ได้",
+        description: useServerTrial
+          ? "นำออกจากรายการ ย้อนกลับไม่ได้ ประวัติใน Audit Log และข้อมูลขององค์กรยังอยู่"
+          : "ลบออกจากรายการถาวร ย้อนกลับไม่ได้",
         action: "ลบรหัส",
         run: () => {
+          if (useServerTrial) { void removeFromDatabase(codes); return; }
           const removed = trialStore.deleteKeys(codes);
           toast.success(removed === 1 ? `ลบรหัส ${codes[0]} แล้ว` : `ลบรหัส ${removed} รายการแล้ว`);
           if (detailCode && codes.includes(detailCode)) setDetailCode(null);
@@ -274,7 +324,7 @@ export function TrialKeysSection() {
           visual={<KpiIcon className="bg-blue-50 text-blue-700"><Mail /></KpiIcon>} />
         <KpiCard label="หยุดชั่วคราว" value={counts.paused} accentClass="border-l-amber-500" valueClassName="text-amber-700" sub="เวลาหยุดนับไว้"
           visual={<KpiIcon className="bg-amber-50 text-amber-700"><PauseCircle /></KpiIcon>} />
-        <KpiCard label="หมดอายุ / ยกเลิก" value={counts.expired + counts.revoked} accentClass="border-l-gray-400" sub={useServerTrial ? undefined : "ลบได้"}
+        <KpiCard label="หมดอายุ / ยกเลิก" value={counts.expired + counts.revoked} accentClass="border-l-gray-400" sub="ลบได้"
           visual={<KpiIcon className="bg-muted text-muted-foreground"><Square /></KpiIcon>} />
       </section>
 
@@ -304,14 +354,14 @@ export function TrialKeysSection() {
               </SelectContent>
             </Select>
           </div>
-          {!useServerTrial && <Button
+          <Button
             variant="outline"
             className="h-10 sm:h-[38px] shrink-0 text-xs font-semibold text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 lg:ml-auto"
             disabled={deletableCodes.length === 0}
             onClick={() => actions.remove(deletableCodes, `ลบรหัสที่หมดอายุ/ยกเลิก ${deletableCodes.length} รายการ?`)}
           >
             <Trash2 className="h-3.5 w-3.5 mr-1.5" /> ล้างรหัสที่หมดอายุ/ยกเลิก
-          </Button>}
+          </Button>
         </div>
 
         <div className="overflow-x-auto">
@@ -350,7 +400,7 @@ export function TrialKeysSection() {
                       {lastSeen ? formatThaiDateTime(lastSeen.at) : "—"}
                     </td>
                     <td className="py-2.5 px-4">
-                      {!useServerTrial && <RowActions keyRow={k} status={status} actions={actions} onView={() => setDetailCode(k.code)} />}
+                      <RowActions keyRow={k} status={status} actions={actions} onView={() => setDetailCode(k.code)} />
                     </td>
                   </tr>
                 );
@@ -385,7 +435,8 @@ export function TrialKeysSection() {
       </Card>
 
       <CreateKeyDialog open={createOpen} onOpenChange={setCreateOpen} organizations={organizations}
-        onIssued={() => setRevision((value) => value + 1)} />
+        onIssued={() => setRevision((value) => value + 1)}
+        reissued={reissued} onReissuedClose={() => setReissued(null)} />
 
       <KeyDetailSheet
         keyRow={detail}
@@ -421,6 +472,7 @@ type Actions = {
   extend: (k: TrialKey, days: number) => unknown;
   end: (k: TrialKey) => void;
   revoke: (k: TrialKey) => void;
+  reissue: (k: TrialKey) => void;
   remove: (codes: string[], title: string) => void;
 };
 
@@ -442,13 +494,19 @@ function RowActions({ keyRow: k, status, actions, onView }: { keyRow: TrialKey; 
         </Button>
       ) : null}
 
-      {(status === "pending" || status === "active" || status === "paused") && (
+      {useServerTrial && status !== "revoked" && (
+        <Button variant="outline" size="sm" className={OUTLINE_PRIMARY} aria-label={`ออกรหัสใหม่ ${k.email}`} onClick={() => actions.reissue(k)}>
+          <KeyRound className="h-3.5 w-3.5 mr-1" /> รหัสใหม่
+        </Button>
+      )}
+
+      {!useServerTrial && (status === "pending" || status === "active" || status === "paused") && (
         <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-muted-foreground" aria-label={`คัดลอกรหัส ${k.code}`} onClick={() => copyKey(k.code)}>
           <Copy className="h-3.5 w-3.5" />
         </Button>
       )}
 
-      {status === "pending" && (
+      {!useServerTrial && status === "pending" && (
         <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-muted-foreground" aria-label={`คัดลอกข้อความเชิญ ${k.code}`}
           onClick={() => copyText(inviteText(k), "คัดลอกข้อความเชิญแล้ว")}>
           <Mail className="h-3.5 w-3.5" />
@@ -456,7 +514,7 @@ function RowActions({ keyRow: k, status, actions, onView }: { keyRow: TrialKey; 
       )}
 
       {status === "pending" && (
-        <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50" aria-label={`ยกเลิกรหัส ${k.code}`} onClick={() => actions.revoke(k)}>
+        <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50" aria-label={`ยกเลิกรหัส ${keyName(k)}`} onClick={() => actions.revoke(k)}>
           <Ban className="h-3.5 w-3.5" />
         </Button>
       )}
@@ -464,7 +522,7 @@ function RowActions({ keyRow: k, status, actions, onView }: { keyRow: TrialKey; 
       {(status === "active" || status === "paused") && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-muted-foreground" aria-label={`เมนูเพิ่มเติม ${k.code}`}>
+            <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-muted-foreground" aria-label={`เมนูเพิ่มเติม ${keyName(k)}`}>
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
@@ -477,16 +535,18 @@ function RowActions({ keyRow: k, status, actions, onView }: { keyRow: TrialKey; 
                 ))}
               </>
             )}
-            <DropdownMenuItem onClick={() => copyText(inviteText(k), "คัดลอกข้อความเชิญแล้ว")}><Mail className="h-4 w-4 mr-2" /> คัดลอกข้อความเชิญ</DropdownMenuItem>
-            <DropdownMenuSeparator />
+            {!useServerTrial && <>
+              <DropdownMenuItem onClick={() => copyText(inviteText(k), "คัดลอกข้อความเชิญแล้ว")}><Mail className="h-4 w-4 mr-2" /> คัดลอกข้อความเชิญ</DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>}
             <DropdownMenuItem className="text-red-600 focus:text-red-700" onClick={() => actions.end(k)}><Square className="h-4 w-4 mr-2" /> สิ้นสุดการทดลองทันที</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       )}
 
       {(status === "expired" || status === "revoked") && (
-        <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50" aria-label={`ลบรหัส ${k.code}`}
-          onClick={() => actions.remove([k.code], `ลบรหัส ${k.code}?`)}>
+        <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50" aria-label={`ลบรหัส ${keyName(k)}`}
+          onClick={() => actions.remove([k.code], `ลบรหัส ${keyName(k)}?`)}>
           <Trash2 className="h-3.5 w-3.5" />
         </Button>
       )}
@@ -495,20 +555,24 @@ function RowActions({ keyRow: k, status, actions, onView }: { keyRow: TrialKey; 
 }
 
 // ── หน้าต่างสร้างรหัส ───────────────────────────────────────────────────────
-function CreateKeyDialog({ open, onOpenChange, organizations, onIssued }: {
+function CreateKeyDialog({ open, onOpenChange, organizations, onIssued, reissued, onReissuedClose }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   organizations: TrialOrganization[];
   onIssued: () => void;
+  /** A replacement key for an existing trial, shown once in the same panel as a new one */
+  reissued: TrialKey | null;
+  onReissuedClose: () => void;
 }) {
   const [email, setEmail] = useState("");
   const [company, setCompany] = useState("");
   const [error, setError] = useState("");
-  const [created, setCreated] = useState<TrialKey | null>(null);
+  const [issuedKey, setCreated] = useState<TrialKey | null>(null);
+  const created = reissued ?? issuedKey;
   const [issuing, setIssuing] = useState(false);
 
   const reset = () => { setEmail(""); setCompany(""); setError(""); setCreated(null); };
-  const close = (next: boolean) => { if (issuing) return; if (!next) reset(); onOpenChange(next); };
+  const close = (next: boolean) => { if (issuing) return; if (!next) { reset(); onReissuedClose(); } onOpenChange(next); };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -540,7 +604,7 @@ function CreateKeyDialog({ open, onOpenChange, organizations, onIssued }: {
   };
 
   return (
-    <Dialog open={open} onOpenChange={close}>
+    <Dialog open={open || reissued !== null} onOpenChange={close}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{created ? "สร้างรหัสแล้ว" : "สร้างรหัสทดลองใช้"}</DialogTitle>
@@ -613,11 +677,11 @@ function KeyDetailSheet({ keyRow: k, now, onClose, actions }: { keyRow?: TrialKe
             </SheetHeader>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono font-bold text-sm bg-muted/60 px-2 py-0.5 rounded">{k.code}</span>
+              {!useServerTrial && <span className="font-mono font-bold text-sm bg-muted/60 px-2 py-0.5 rounded">{k.code}</span>}
               <StatusPill status={status} />
-              <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label={`คัดลอกรหัส ${k.code}`} onClick={() => copyKey(k.code)}>
+              {!useServerTrial && <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label={`คัดลอกรหัส ${k.code}`} onClick={() => copyKey(k.code)}>
                 <Copy className="h-3.5 w-3.5" />
-              </Button>
+              </Button>}
             </div>
 
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
@@ -679,14 +743,14 @@ function KeyDetailSheet({ keyRow: k, now, onClose, actions }: { keyRow?: TrialKe
                   <Ban className="h-4 w-4 mr-1.5" /> ยกเลิกรหัส
                 </Button>
               )}
-              {status !== "revoked" && (
+              {!useServerTrial && status !== "revoked" && (
                 <Button variant="outline" size="sm" onClick={() => copyText(inviteText(k), "คัดลอกข้อความเชิญแล้ว")}>
                   <Mail className="h-4 w-4 mr-1.5" /> คัดลอกข้อความเชิญ
                 </Button>
               )}
             </div>
 
-            {status === "active" && (
+            {!useServerTrial && status === "active" && (
               <div className="rounded-lg border border-dashed border-border p-3">
                 <p className="text-xs font-bold">เครื่องมือทดสอบเดโม</p>
                 <div className="mt-2 flex flex-wrap gap-2">

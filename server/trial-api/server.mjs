@@ -211,34 +211,85 @@ async function adminUsers(request) {
   return { status: 200, body: { accounts } };
 }
 
-async function changeAdminUserStatus(request) {
-  requireAdmin(request);
-  const { id, action } = await jsonBody(request);
-  if (typeof id !== 'string' || !/^[1-9][0-9]{0,19}$/.test(id) || !['pause', 'resume'].includes(action)) {
-    throw new ApiError(400, 'invalid_trial_account_change');
+function addWeekdays(from, days) {
+  const bangkokOffset = 7 * 60 * 60 * 1000;
+  const day = new Date(from.getTime() + bangkokOffset);
+  for (let added = 0; added < days;) {
+    day.setUTCDate(day.getUTCDate() + 1);
+    if (day.getUTCDay() !== 0 && day.getUTCDay() !== 6) added++;
   }
-  await transaction(async (connection) => {
-    const [org] = await query(connection, 'SELECT id FROM organizations WHERE id = ? FOR UPDATE', [id]);
-    if (!org) throw new ApiError(404, 'trial_account_not_found');
-    const [trial] = await query(connection, 'SELECT id FROM trial_keys WHERE current_organization_id = ? FOR UPDATE', [id]);
-    if (!trial) throw new ApiError(409, 'trial_account_status_conflict');
-    const changed = action === 'pause'
-      ? await query(connection, `UPDATE trial_keys SET paused_at = UTC_TIMESTAMP(6),
-          paused_remaining_ms = GREATEST(1, TIMESTAMPDIFF(MICROSECOND, UTC_TIMESTAMP(6), expires_at) DIV 1000)
-          WHERE id = ? AND paused_at IS NULL AND expires_at > UTC_TIMESTAMP(6)`, [trial.id])
-      : await query(connection, `UPDATE trial_keys
-          SET expires_at = TIMESTAMPADD(MICROSECOND, paused_remaining_ms * 1000, UTC_TIMESTAMP(6)),
-              paused_at = NULL, paused_remaining_ms = NULL
-          WHERE id = ? AND paused_at IS NOT NULL AND paused_remaining_ms > 0`, [trial.id]);
-    if (!changed.affectedRows) throw new ApiError(409, 'trial_account_status_conflict');
-    if (action === 'pause') {
-      await query(connection, 'UPDATE trial_sessions SET revoked_at = UTC_TIMESTAMP(6) WHERE current_trial_key_id = ?', [trial.id]);
-    }
-    await event(connection, trial.id, action === 'pause' ? 'paused' : 'resumed', 'local-admin');
-  });
-  return { status: 200, body: { status: action === 'pause' ? 'suspended' : 'active' } };
+  return new Date(day.getTime() - bangkokOffset);
 }
 
+const keyActions = { pause: 'paused', resume: 'resumed', extend: 'renewed', end: 'renewed', revoke: 'revoked', reissue: 'issued' };
+
+async function changeAdminUserStatus(request) {
+  requireAdmin(request);
+  const { id, action, days } = await jsonBody(request);
+  if (typeof id !== 'string' || !databaseId.test(id) || !Object.hasOwn(keyActions, action)
+    || (action === 'extend' && (!Number.isInteger(days) || days < 1 || days > 365))) {
+    throw new ApiError(400, 'invalid_trial_account_change');
+  }
+  const body = await transaction(async (connection) => {
+    const [org] = await query(connection, 'SELECT id FROM organizations WHERE id = ? FOR UPDATE', [id]);
+    if (!org) throw new ApiError(404, 'trial_account_not_found');
+    const [trial] = await query(connection,
+      'SELECT id, activated_at, expires_at, paused_at FROM trial_keys WHERE current_organization_id = ? FOR UPDATE', [id]);
+    if (!trial) throw new ApiError(409, 'trial_account_status_conflict');
+    let changed;
+    let key;
+    if (action === 'reissue') {
+      // Only the hash is stored, so a lost key is replaced; the trial dates stay as they are.
+      key = newToken();
+      changed = await query(connection, 'UPDATE trial_keys SET key_hash = ? WHERE id = ? AND revoked_at IS NULL',
+        [hash(key), trial.id]);
+    } else if (action === 'pause') {
+      changed = await query(connection, `UPDATE trial_keys SET paused_at = UTC_TIMESTAMP(6),
+        paused_remaining_ms = GREATEST(1, TIMESTAMPDIFF(MICROSECOND, UTC_TIMESTAMP(6), expires_at) DIV 1000)
+        WHERE id = ? AND paused_at IS NULL AND expires_at > UTC_TIMESTAMP(6)`, [trial.id]);
+    } else if (action === 'resume') {
+      changed = await query(connection, `UPDATE trial_keys
+        SET expires_at = TIMESTAMPADD(MICROSECOND, paused_remaining_ms * 1000, UTC_TIMESTAMP(6)),
+            paused_at = NULL, paused_remaining_ms = NULL
+        WHERE id = ? AND paused_at IS NOT NULL AND paused_remaining_ms > 0`, [trial.id]);
+    } else if (action === 'revoke') {
+      changed = await query(connection, 'UPDATE trial_keys SET revoked_at = UTC_TIMESTAMP(6) WHERE id = ?', [trial.id]);
+    } else {
+      // A key that was never used has no expiry to move.
+      if (!trial.activated_at || trial.paused_at) throw new ApiError(409, 'trial_account_status_conflict');
+      const now = new Date();
+      const expires = action === 'end' ? now : addWeekdays(trial.expires_at > now ? trial.expires_at : now, days);
+      changed = await query(connection, 'UPDATE trial_keys SET expires_at = ? WHERE id = ?', [expires, trial.id]);
+    }
+    if (!changed.affectedRows) throw new ApiError(409, 'trial_account_status_conflict');
+    if (['pause', 'end', 'revoke', 'reissue'].includes(action)) {
+      await query(connection, 'UPDATE trial_sessions SET revoked_at = UTC_TIMESTAMP(6) WHERE current_trial_key_id = ?', [trial.id]);
+    }
+    await event(connection, trial.id, keyActions[action], 'local-admin');
+    return key ? { key } : {};
+  });
+  return { status: 200, body };
+}
+
+async function adminAudit(request) {
+  requireAdmin(request);
+  const [orders, keys] = await Promise.all([
+    query(db, `SELECT ev.id, ev.actor, ev.event_type, ev.changes, ev.created_at, work.request_id, org.name
+      FROM work_order_events AS ev
+      JOIN work_orders AS work ON work.id = ev.work_order_id
+      JOIN organizations AS org ON org.id = work.organization_id
+      ORDER BY ev.created_at DESC, ev.id DESC LIMIT 200`),
+    query(db, `SELECT ev.id, ev.actor, ev.event_type, ev.created_at, org.name
+      FROM trial_events AS ev
+      JOIN trial_keys AS trial ON trial.id = ev.trial_key_id
+      JOIN organizations AS org ON org.id = trial.organization_id
+      ORDER BY ev.created_at DESC, ev.id DESC LIMIT 200`),
+  ]);
+  return { status: 200, body: {
+    work: orders.map((row) => ({ ...row, id: String(row.id) })),
+    keys: keys.map((row) => ({ ...row, id: String(row.id) })),
+  } };
+}
 
 async function issueKey(request) {
   requireAdmin(request);
@@ -340,12 +391,39 @@ const trialSessionJoin = `FROM trial_sessions AS session
 const activeSessionFilter = `WHERE session.token_hash = ? AND session.revoked_at IS NULL
   AND trial.revoked_at IS NULL AND trial.paused_at IS NULL AND trial.expires_at > UTC_TIMESTAMP(6)`;
 const trialRoles = ['requester', 'technician', 'admin', 'pm', 'executive'];
-const workOrderReaders = ['requester', 'technician', 'admin', 'executive'];
 const trialTechnician = 'TECH001';
-const assessableStatuses = new Set(['assess', 'doing', 'waiting']);
 
+// A superadmin works inside one organization at a time and may do anything there.
 function requireRole(active, roles = trialRoles) {
-  if (!roles.includes(active.role)) throw new ApiError(403, 'role_not_allowed');
+  if (active.role !== 'superadmin' && !roles.includes(active.role)) throw new ApiError(403, 'role_not_allowed');
+}
+
+const databaseId = /^[1-9][0-9]{0,19}$/;
+
+// The admin names an organization by header, or by query string for image URLs.
+function requestedOrganization(request, url) {
+  return request.headers['x-organization-id'] ?? url?.searchParams.get('org') ?? null;
+}
+
+async function adminOrganization(connection, request, wanted, lock = '') {
+  requireAdmin(request);
+  if (!databaseId.test(wanted)) throw new ApiError(400, 'invalid_organization_id');
+  const [org] = await query(connection, 'SELECT id, email FROM organizations WHERE id = ?' + lock, [wanted]);
+  if (!org) throw new ApiError(404, 'organization_not_found');
+  return org;
+}
+
+async function readScope(request, url, connection = db) {
+  const wanted = requestedOrganization(request, url);
+  if (wanted !== null) {
+    const org = await adminOrganization(connection, request, wanted);
+    return { organizationId: org.id, role: 'superadmin' };
+  }
+  const [row] = await query(connection,
+    `SELECT trial.organization_id, session.role ${trialSessionJoin} ${activeSessionFilter}`,
+    [requireSessionHash(request)]);
+  if (!row) throw new ApiError(401, 'session_unavailable');
+  return { organizationId: row.organization_id, role: row.role };
 }
 
 const workColumns = `work.request_id, work.asset_name, work.asset_location, work.issue_summary,
@@ -378,7 +456,7 @@ async function session(request) {
 async function selectRole(request) {
   return mutateWorkOrder(request, async (connection, org, body, active) => {
     const { role } = body;
-    requireRole({ role });
+    if (!trialRoles.includes(role)) throw new ApiError(403, 'role_not_allowed');
     if (active.role !== role) {
       await query(connection, 'UPDATE trial_sessions SET role = ? WHERE id = ?', [role, active.id]);
     }
@@ -386,39 +464,60 @@ async function selectRole(request) {
   });
 }
 
-async function workOrder(request, url) {
-  const tokenHash = requireSessionHash(request);
-  const id = url.searchParams.get('request_id');
-  if (!id || !requestIdPattern.test(id)) throw new ApiError(400, 'invalid_request_id');
+async function withTimeline(orders) {
+  if (!orders.length) return [];
+  const events = await query(db,
+    `SELECT id, work_order_id, actor, event_type, changes, created_at FROM work_order_events
+     WHERE work_order_id IN (${orders.map(() => '?').join(',')}) AND event_type IN ('created', 'status_changed')
+     ORDER BY created_at, id`, orders.map((order) => order.internal_id));
+  return orders.map(({ internal_id: internalId, ...order }) => ({
+    ...order,
+    status_timeline: events
+      .filter((event) => String(event.work_order_id) === String(internalId))
+      .map((event) => ({
+        event_id: String(event.id),
+        status: event.event_type === 'created' ? 'open' : event.changes?.to,
+        updated_by: event.actor,
+        updated_by_role: 'system',
+        updated_at: event.created_at,
+        note: event.changes?.note,
+      })),
+  }));
+}
 
-  const [work] = await query(db,
-    `SELECT session.role AS session_role, ${workColumns}
-     ${trialSessionJoin}
-     LEFT JOIN work_orders AS work ON work.organization_id = trial.organization_id AND work.request_id = ?
-     ${activeSessionFilter}`,
-    [id, tokenHash]);
-  if (!work) throw new ApiError(401, 'session_unavailable');
-  requireRole({ role: work.session_role }, workOrderReaders);
-  if (work.request_id === null) throw new ApiError(404, 'work_order_not_found');
-  const { session_role: sessionRole, ...order } = work;
+const orderColumns = `work.id AS internal_id, ${workColumns}, work.assessment_report`;
+
+async function workOrder(request, url) {
+  const scope = await readScope(request, url);
+  const id = workOrderId(url.searchParams.get('request_id'));
+  const rows = await query(db,
+    `SELECT ${orderColumns} FROM work_orders AS work WHERE work.organization_id = ? AND work.request_id = ?`,
+    [scope.organizationId, id]);
+  if (!rows.length) throw new ApiError(404, 'work_order_not_found');
+  const [order] = await withTimeline(rows);
   return { status: 200, body: { work_order: order } };
 }
 
-async function workOrders(request) {
-  const tokenHash = requireSessionHash(request);
+async function workOrders(request, url) {
+  const scope = await readScope(request, url);
+  requireRole(scope);
   const rows = await query(db,
-    `SELECT session.role AS session_role, ${workColumns}
-     ${trialSessionJoin}
-     LEFT JOIN work_orders AS work ON work.organization_id = trial.organization_id
-     ${activeSessionFilter}
-     ORDER BY work.created_at DESC, work.id DESC`, [tokenHash]);
-  if (!rows.length) throw new ApiError(401, 'session_unavailable');
-  requireRole({ role: rows[0].session_role }, workOrderReaders);
-  const orders = rows.filter((work) => work.request_id !== null).map(({ session_role: sessionRole, ...work }) => work);
-  return { status: 200, body: { work_orders: orders } };
+    `SELECT ${orderColumns} FROM work_orders AS work WHERE work.organization_id = ?
+     ORDER BY work.created_at DESC, work.id DESC`, [scope.organizationId]);
+  return { status: 200, body: { work_orders: await withTimeline(rows) } };
 }
 
 async function mutateWorkOrder(request, mutate, maxSize) {
+  const wanted = requestedOrganization(request);
+  if (wanted !== null) {
+    requireAdmin(request);
+    const body = await jsonBody(request, maxSize);
+    return transaction(async (connection) => {
+      const org = await adminOrganization(connection, request, wanted, ' FOR UPDATE');
+      return mutate(connection, { id: org.id, email: 'superadmin@fixflow.demo' }, body,
+        { id: null, role: 'superadmin', trial_key_id: null });
+    });
+  }
   const tokenHash = requireSessionHash(request);
   const body = await jsonBody(request, maxSize);
   const [candidate] = await query(db,
@@ -470,7 +569,7 @@ function workOrderId(value) {
 }
 
 async function lockTechnicianWorkOrder(connection, org, active, id) {
-  requireRole(active, ['technician']);
+  requireRole(active, ['technician', 'admin']);
   const [work] = await query(connection,
     `SELECT id, assigned_to, status, assessment_report FROM work_orders
      WHERE organization_id = ? AND request_id = ? FOR UPDATE`, [org.id, workOrderId(id)]);
@@ -547,31 +646,26 @@ function assessmentReport(input) {
 }
 
 async function getAssessment(request, url) {
-  const tokenHash = requireSessionHash(request);
+  const scope = await readScope(request, url);
+  requireRole(scope, ['technician', 'admin']);
   const id = workOrderId(url.searchParams.get('request_id'));
   const [work] = await query(db,
-    `SELECT session.role AS session_role, trial.organization_id AS organization_id,
-            work.id AS internal_id, ${workColumns}, work.assessment_report
-     ${trialSessionJoin}
-     LEFT JOIN work_orders AS work ON work.organization_id = trial.organization_id AND work.request_id = ?
-     ${activeSessionFilter}`, [id, tokenHash]);
-  if (!work) throw new ApiError(401, 'session_unavailable');
-  requireRole({ role: work.session_role }, ['technician']);
-  if (work.internal_id === null) throw new ApiError(404, 'work_order_not_found');
-  if (work.assigned_to !== trialTechnician || !assessableStatuses.has(work.status)) {
+    `SELECT work.id AS internal_id, ${workColumns}, work.assessment_report FROM work_orders AS work
+     WHERE work.organization_id = ? AND work.request_id = ?`, [scope.organizationId, id]);
+  if (!work) throw new ApiError(404, 'work_order_not_found');
+  if (scope.role === 'technician' && work.assigned_to && work.assigned_to !== trialTechnician) {
     throw new ApiError(409, 'assessment_unavailable');
   }
 
   const events = await query(db,
-    `SELECT event.id AS event_id, event.actor AS updated_by, event.created_at AS updated_at, event.changes
-     ${trialSessionJoin}
-     JOIN work_orders AS work ON work.organization_id = trial.organization_id AND work.id = ?
-     JOIN work_order_events AS event ON event.work_order_id = work.id AND event.event_type = 'status_changed'
-     ${activeSessionFilter} AND session.role = 'technician'`, [work.internal_id, tokenHash]);
+    `SELECT id AS event_id, actor AS updated_by, created_at AS updated_at, changes FROM work_order_events
+     WHERE work_order_id = ? AND event_type = 'status_changed'`, [work.internal_id]);
   const timeline = events.filter(({ changes }) => subStatusByStatus.has(changes?.to)).map(({ changes, ...event }) => ({
     ...event, event_id: String(event.event_id), status: changes.to, note: changes.note, updated_by_role: 'system',
   }));
-  const { session_role: sessionRole, internal_id: internalId, organization_id: organizationId, ...order } = work;
+  const { internal_id: internalId, ...order } = work;
+  const organizationId = scope.organizationId;
+  const orgQuery = scope.role === 'superadmin' ? { org: String(organizationId) } : {};
   const [parts, issued, photos] = await Promise.all([
     readPartStock(db, organizationId),
     query(db, `SELECT line.part_id, part.name, line.quantity FROM trial_work_order_parts AS line
@@ -583,7 +677,7 @@ async function getAssessment(request, url) {
     work_order: order, status_timeline: timeline, available_parts: parts, issued_parts: issued,
     photos: photos.map((photo) => ({
       ...photo,
-      url: '/api/work-order/assessment/photo?' + new URLSearchParams({ request_id: id, photo_id: photo.attachment_id }),
+      url: '/api/work-order/assessment/photo?' + new URLSearchParams({ request_id: id, photo_id: photo.attachment_id, ...orgQuery }),
     })),
   } };
 }
@@ -597,13 +691,11 @@ async function readPartStock(connection, organizationId) {
   return parts.map((part) => ({ ...part, stock: Number(part.stock) }));
 }
 
-async function stockInventory(request) {
-  const tokenHash = requireSessionHash(request);
+async function stockInventory(request, url) {
   return transaction(async (connection) => {
-    const [active] = await query(connection,
-      `SELECT trial.organization_id, session.role ${trialSessionJoin} ${activeSessionFilter}`, [tokenHash]);
-    if (!active) throw new ApiError(401, 'session_unavailable');
-    requireRole(active, ['admin']);
+    const scope = await readScope(request, url, connection);
+    requireRole(scope, ['admin', 'executive']);
+    const active = { organization_id: scope.organizationId };
 
     const parts = await readPartStock(connection, active.organization_id);
     const partNames = new Map(parts.map(({ part_id, name }) => [part_id, name]));
@@ -751,19 +843,16 @@ async function syncAssessmentPhotos(connection, id, photos) {
 }
 
 async function assessmentPhoto(request, url) {
+  const scope = await readScope(request, url);
+  requireRole(scope, ['technician', 'admin']);
   const requestId = workOrderId(url.searchParams.get('request_id'));
   const photoId = url.searchParams.get('photo_id');
   if (!photoId || !photoIdPattern.test(photoId)) throw new ApiError(404, 'not_found');
   const [row] = await query(db,
-    `SELECT session.role AS session_role, photo.content, photo.mime_type
-     ${trialSessionJoin}
-     LEFT JOIN work_orders AS work ON work.organization_id = trial.organization_id
-       AND work.request_id = ? AND work.assigned_to = ?
-     LEFT JOIN trial_assessment_photos AS photo ON photo.work_order_id = work.id AND photo.photo_id = ?
-     ${activeSessionFilter}`, [requestId, trialTechnician, photoId, requireSessionHash(request)]);
-  if (!row) throw new ApiError(401, 'session_unavailable');
-  requireRole({ role: row.session_role }, ['technician']);
-  if (row.content === null) throw new ApiError(404, 'not_found');
+    `SELECT photo.content, photo.mime_type FROM work_orders AS work
+     JOIN trial_assessment_photos AS photo ON photo.work_order_id = work.id AND photo.photo_id = ?
+     WHERE work.organization_id = ? AND work.request_id = ?`, [photoId, scope.organizationId, requestId]);
+  if (!row) throw new ApiError(404, 'not_found');
   return { status: 200, headers: { 'Content-Type': row.mime_type, 'X-Content-Type-Options': 'nosniff' }, body: row.content };
 }
 
@@ -800,7 +889,7 @@ async function syncIssuedParts(connection, orgId, orderId, parts) {
 async function saveAssessment(request) {
   return mutateWorkOrder(request, async (connection, org, body, active) => {
     const work = await lockTechnicianWorkOrder(connection, org, active, body.request_id);
-    if (work.assigned_to !== trialTechnician || !assessableStatuses.has(work.status)) {
+    if (active.role === 'technician' && work.assigned_to && work.assigned_to !== trialTechnician) {
       throw new ApiError(409, 'assessment_unavailable');
     }
     const report = assessmentReport(body.report);
@@ -809,9 +898,9 @@ async function saveAssessment(request) {
     const photosChanged = await syncAssessmentPhotos(connection, work.id, body.photos);
     if (!isDeepStrictEqual(work.assessment_report, report) || work.status !== status || partChanges.length || photosChanged) {
       await query(connection,
-        `UPDATE work_orders SET assessment_report = ?, status = ?, sub_status = ?, updated_at = UTC_TIMESTAMP(6)
-         WHERE organization_id = ? AND id = ?`,
-        [JSON.stringify(report), status, subStatusByStatus.get(status), org.id, work.id]);
+        `UPDATE work_orders SET assessment_report = ?, status = ?, sub_status = ?, assigned_to = COALESCE(assigned_to, ?),
+         updated_at = UTC_TIMESTAMP(6) WHERE organization_id = ? AND id = ?`,
+        [JSON.stringify(report), status, subStatusByStatus.get(status), trialTechnician, org.id, work.id]);
       await workOrderEvent(connection, work.id, org.email, 'edited', {
         assessment_saved: true, part_changes: partChanges, photos_changed: photosChanged,
       });
@@ -841,7 +930,7 @@ function requestDetails(value, email) {
 
 async function createWorkOrder(request) {
   return mutateWorkOrder(request, async (connection, org, body, active) => {
-    requireRole(active, ['requester', 'admin']);
+    requireRole(active);
     const idempotencyKey = body.idempotency_key;
     if (typeof idempotencyKey !== 'string' || !requestIdPattern.test(idempotencyKey)
       || !priorities.has(body.priority) || !categories.has(body.category)) {
@@ -884,12 +973,13 @@ async function createWorkOrder(request) {
 
 async function updateWorkOrder(request) {
   return mutateWorkOrder(request, async (connection, org, body, active) => {
-    requireRole(active, ['admin']);
-    const { request_id: id, assigned_to: assignee, status, priority } = body;
+    requireRole(active, ['admin', 'technician']);
+    const { request_id: id, assigned_to: assignee, status, priority, note } = body;
     if (typeof id !== 'string' || !requestIdPattern.test(id)
       || (assignee !== undefined && assignee !== null && (typeof assignee !== 'string' || !validAssignee.test(assignee)))
       || (status !== undefined && !subStatusByStatus.has(status))
       || (priority !== undefined && !priorities.has(priority))
+      || (note !== undefined && (typeof note !== 'string' || note.length > 500))
       || (assignee === undefined && status === undefined && priority === undefined)) {
       throw new ApiError(400, 'invalid_work_order_update');
     }
@@ -910,7 +1000,7 @@ async function updateWorkOrder(request) {
         await workOrderEvent(connection, work.id, org.email, 'assigned', { from: work.assigned_to, to: nextAssignee });
       }
       if (nextStatus !== work.status) {
-        await workOrderEvent(connection, work.id, org.email, 'status_changed', { from: work.status, to: nextStatus });
+        await workOrderEvent(connection, work.id, org.email, 'status_changed', { from: work.status, to: nextStatus, note });
       }
       if (nextPriority !== work.priority) {
         await workOrderEvent(connection, work.id, org.email, 'edited', { priority: { from: work.priority, to: nextPriority } });
@@ -927,6 +1017,7 @@ const routes = new Map([
   ['/api/admin/overview', ['GET', adminOverview]],
   ['/api/admin/users', ['GET', adminUsers]],
   ['/api/admin/users/status', ['POST', changeAdminUserStatus]],
+  ['/api/admin/audit', ['GET', adminAudit]],
   ['/api/admin-login', ['POST', adminLogin]],
   ['/api/admin-session', ['GET', adminSession]],
   ['/api/admin-logout', ['POST', adminLogout]],

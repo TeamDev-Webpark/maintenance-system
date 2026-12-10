@@ -1784,7 +1784,8 @@ export interface AuditLogEntry {
   id: string;
   timestamp: string;
   user_name: string;
-  user_role: UserRole;
+  /** "-" when the record does not say which role acted */
+  user_role: UserRole | "-";
   action: AuditAction;
   entity: AuditEntity;
   entity_id: string;

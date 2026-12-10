@@ -1,6 +1,6 @@
 import { serializeCsv } from "@/lib/csv";
 import { TablePagination, useTablePagination } from "@/components/TablePagination";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
   FileText, Search, Filter, Download, RotateCcw, Shield, Eye,
@@ -25,6 +25,8 @@ import {
   timeAgo,
 } from "@/lib/mockData";
 import { toast } from "sonner";
+import { useServerTrial } from "@/lib/trialApi";
+import { loadDatabaseAudit } from "@/lib/databaseAudit";
 
 const ACTION_BADGE: Record<AuditAction, { bg: string; text: string; border: string }> = {
   LOGIN:        { bg: "bg-blue-50",   text: "text-blue-700",   border: "border-blue-200" },
@@ -38,11 +40,16 @@ const ACTION_BADGE: Record<AuditAction, { bg: string; text: string; border: stri
 };
 
 export function AuditLogSection() {
-  const [logs, setLogs] = useState<AuditLogEntry[]>(() => [...MOCK_AUDIT_LOGS]);
+  const [logs, setLogs] = useState<AuditLogEntry[]>(() => (useServerTrial ? [] : [...MOCK_AUDIT_LOGS]));
   const [searchTerm, setSearchTerm] = useState("");
   const [actionFilter, setActionFilter] = useState<string>("all");
   const [entityFilter, setEntityFilter] = useState<string>("all");
   const [detailModalLog, setDetailModalLog] = useState<AuditLogEntry | null>(null);
+  const loadLogs = useCallback(() => {
+    if (!useServerTrial) { setLogs([...MOCK_AUDIT_LOGS]); return; }
+    loadDatabaseAudit().then(setLogs).catch((cause: Error) => { setLogs([]); toast.error(cause.message); });
+  }, []);
+  useEffect(loadLogs, [loadLogs]);
 
   // Filtered Logs
   const filtered = useMemo(() => {
@@ -109,7 +116,7 @@ export function AuditLogSection() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setLogs([...MOCK_AUDIT_LOGS])}
+            onClick={loadLogs}
             className="text-xs"
           >
             <RotateCcw className="h-3.5 w-3.5 mr-1" /> รีเฟรช

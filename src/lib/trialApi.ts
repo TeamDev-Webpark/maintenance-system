@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
 import type { WorkRequest } from "@/lib/mockData";
-import type { Role } from "@/lib/demoAccounts";
+import { getSessionUser, type Role } from "@/lib/demoAccounts";
 
-export const useServerTrial = import.meta.env.MODE === "trial-api";
+// The app always talks to the database; automated tests run on browser data alone.
+export const useServerTrial = import.meta.env.MODE !== "test";
+
+export const DB_ORG_KEY = "fixflow_db_org";
+
+export function isAdminSession() {
+  const user = getSessionUser();
+  return Boolean(user && !user.trial && (user.role === "superadmin" || user.superadminPreview));
+}
 
 const messages: Record<string, string> = {
   admin_authorization_required: "โทเคนผู้ดูแลไม่ถูกต้อง",
@@ -43,6 +50,8 @@ export async function trialApi<T>(path: string, options: { body?: object; adminT
   const headers = new Headers();
   if (body) headers.set("Content-Type", "application/json");
   if (adminToken) headers.set("Authorization", `Bearer ${adminToken}`);
+  const organization = isAdminSession() ? sessionStorage.getItem(DB_ORG_KEY) : null;
+  if (organization) headers.set("X-Organization-Id", organization);
 
   try {
     const response = await fetch(`/api/${path}`, {
@@ -61,35 +70,10 @@ export async function trialApi<T>(path: string, options: { body?: object; adminT
   }
 }
 
-export type ServerOrder = Omit<WorkRequest, "attachments" | "status_timeline" | "requester_notifications">;
+export type ServerOrder = Omit<WorkRequest, "attachments" | "requester_notifications">;
 
 export function toWorkRequest(order: ServerOrder): WorkRequest {
-  return { ...order, attachments: [], status_timeline: [], requester_notifications: [] };
-}
-
-export function useServerWorkOrders() {
-  const [orders, setOrders] = useState<WorkRequest[]>([]);
-  const [error, setError] = useState("");
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    if (!useServerTrial) return;
-    const controller = new AbortController();
-    trialApi<{ work_orders: ServerOrder[] }>("work-orders", { signal: controller.signal })
-      .then(({ work_orders }) => {
-        if (controller.signal.aborted) return;
-        setOrders(work_orders.map(toWorkRequest));
-        setError("");
-      })
-      .catch((cause: Error) => {
-        if (!controller.signal.aborted) {
-          setOrders([]);
-          setError(cause.message);
-        }
-      });
-    return () => controller.abort();
-  }, [revision]);
-  const reload = useCallback(() => setRevision((value) => value + 1), []);
-  return { orders, error, reload };
+  return { ...order, attachments: [], status_timeline: order.status_timeline ?? [], requester_notifications: [] };
 }
 
 export type TrialOrganization = {

@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { ArrowLeft, Bell, CalendarDays, ClipboardCheck, ClipboardList, Factory, Menu, UsersRound } from "lucide-react";
-import { Navigate, NavLink, Outlet, useOutletContext } from "react-router-dom";
+import { Navigate, NavLink, Outlet } from "react-router-dom";
 import { AppNavbar } from "@/components/AppNavbar";
 import { getSessionUser } from "@/lib/demoAccounts";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useInspections } from "@/features/maintenance/inspectionData";
-import { useServerTrial, type TrialIdentity } from "@/lib/trialApi";
 import "@/features/maintenance/workspace.css";
 
 const links = [
@@ -30,7 +29,7 @@ function PMNavigation({ adminPath, onNavigate }: {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <nav aria-label="เมนูวางแผน PM" className="flex-1 space-y-1 overflow-y-auto p-3">
-        {(useServerTrial ? links.slice(0, 1) : links).map(({ to, label, icon: Icon }) => (
+        {links.map(({ to, label, icon: Icon }) => (
           <NavLink key={to} to={to} onClick={onNavigate} className={({ isActive }) => cn(
             menuItemClass,
             isActive && "bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary hover:text-sidebar-primary-foreground",
@@ -47,8 +46,7 @@ function PMNavigation({ adminPath, onNavigate }: {
 
 export default function PMDashboard() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const identity = useOutletContext<TrialIdentity>();
-  const role = useServerTrial ? identity?.role : getSessionUser()?.role;
+  const role = getSessionUser()?.role;
   if (role !== "pm" && role !== "admin" && role !== "superadmin") {
     return <Navigate to="/" replace />;
   }
@@ -77,7 +75,7 @@ export default function PMDashboard() {
           <PMNavigation adminPath={adminPath} />
         </aside>
         <main className="maintenance-workspace mx-auto w-full min-w-0 max-w-screen-2xl px-4 py-5 sm:px-6 sm:py-6">
-          <Outlet context={identity} />
+          <Outlet />
         </main>
       </div>
     </div>

@@ -153,16 +153,19 @@ const AssessmentForm = () => {
   const [serverRequest, setServerRequest] = useState<WorkRequest | null>(null);
   const [assets, setAssets] = useState<AssessmentAssets | null>(null);
   const [loadError, setLoadError] = useState("");
+  // PM repair orders come from checksheets kept in this browser.
+  const fromDatabase = useServerTrial && !id?.startsWith("REQ-PM-");
 
   useEffect(() => {
-    if (!useServerTrial || !id) return;
+    if (!fromDatabase || !id) return;
     const controller = new AbortController();
     setServerRequest(null);
     setLoadError("");
     const search = new URLSearchParams({ request_id: id });
-    trialApi<AssessmentAssets & { work_order: ServerOrder; status_timeline: StatusTimelineEvent[] }>(
+    // A job accepted a moment ago may still be on its way to the database.
+    requestStore.flush().then(() => trialApi<AssessmentAssets & { work_order: ServerOrder; status_timeline: StatusTimelineEvent[] }>(
       `work-order/assessment?${search}`, { signal: controller.signal },
-    ).then(({ work_order, status_timeline, available_parts, issued_parts, photos }) => {
+    )).then(({ work_order, status_timeline, available_parts, issued_parts, photos }) => {
       if (controller.signal.aborted) return;
       if (![available_parts, issued_parts, photos].every(Array.isArray)) {
         throw new Error("กรุณารัน migration 004 และรีสตาร์ต Node.js เพื่อใช้รูปประเมินและรายการเบิกอะไหล่");
@@ -173,16 +176,16 @@ const AssessmentForm = () => {
       if (!controller.signal.aborted) setLoadError(cause.message);
     });
     return () => controller.abort();
-  }, [id]);
+  }, [id, fromDatabase]);
 
-  const request = useServerTrial ? (serverRequest?.request_id === id ? serverRequest : null) : demoRequest;
+  const request = fromDatabase ? (serverRequest?.request_id === id ? serverRequest : null) : demoRequest;
 
   if (!request) {
     return (
       <div className="min-h-screen grid place-items-center bg-background">
         <Card className="p-6 text-center space-y-3">
           <div className="font-semibold">
-            {useServerTrial ? loadError || "กำลังโหลดใบแจ้งซ่อม" : "ไม่พบรายการแจ้งซ่อม"}
+            {fromDatabase ? loadError || "กำลังโหลดใบแจ้งซ่อม" : "ไม่พบรายการแจ้งซ่อม"}
           </div>
           <Button onClick={() => navigate("/board")}>กลับไปที่กระดานงาน</Button>
         </Card>
@@ -195,7 +198,8 @@ const AssessmentForm = () => {
 
 function AssessmentEditor({ request, assets }: { request: WorkRequest; assets: AssessmentAssets | null }) {
   const navigate = useNavigate();
-  const saved = useServerTrial ? request.assessment_report : undefined;
+  const db = assets !== null;
+  const saved = db ? request.assessment_report : undefined;
   const catalog = assets?.available_parts ?? MOCK_SPARE_PARTS;
 
   const [visitDate, setVisitDate] = useState(
@@ -234,10 +238,10 @@ function AssessmentEditor({ request, assets }: { request: WorkRequest; assets: A
 
   const handlePhotoPick = async (files: FileList | null) => {
     if (!files?.length || loadingPhotos || saving) return;
-    const limit = useServerTrial ? maxTrialPhotos : 10;
+    const limit = db ? maxTrialPhotos : 10;
     const remaining = limit - assessmentPhotos.length;
     const selected = Array.from(files);
-    if (useServerTrial && (selected.length > remaining
+    if (db && (selected.length > remaining
       || selected.some((file) => file.size > maxTrialPhotoBytes || !trialPhotoTypes.includes(file.type)))) {
       toast.error("เลือกรูป JPG, PNG หรือ WebP ได้สูงสุด 4 รูป รูปละไม่เกิน 1 MB");
       return;
@@ -246,7 +250,7 @@ function AssessmentEditor({ request, assets }: { request: WorkRequest; assets: A
     try {
       const mapped = await Promise.all(
         selected.slice(0, remaining).map(async (file) => ({
-          attachment_id: useServerTrial ? crypto.randomUUID().replace(/-/g, "") : `assess-${Math.random().toString(36).slice(2, 10)}`,
+          attachment_id: db ? crypto.randomUUID().replace(/-/g, "") : `assess-${Math.random().toString(36).slice(2, 10)}`,
           name: file.name,
           url: await toDataUrl(file),
           mime_type: file.type,
@@ -293,9 +297,9 @@ function AssessmentEditor({ request, assets }: { request: WorkRequest; assets: A
   };
 
   const handleSave = async () => {
-    if (saving || loadingPhotos || (!useServerTrial && !ensureWritable())) return;
+    if (saving || loadingPhotos || (!db && !ensureWritable())) return;
     if (!resultText.trim()) {
-      if (useServerTrial) setSaveError("กรุณากรอกผลการประเมินหน้างาน");
+      if (db) setSaveError("กรุณากรอกผลการประเมินหน้างาน");
       else toast.error("กรุณากรอกผลการประเมินหน้างาน");
       return;
     }
@@ -314,7 +318,7 @@ function AssessmentEditor({ request, assets }: { request: WorkRequest; assets: A
       assessment_attachments: assessmentPhotos,
     };
 
-    if (useServerTrial) {
+    if (db) {
       setSaveError("");
       setSaving(true);
       try {
@@ -329,6 +333,7 @@ function AssessmentEditor({ request, assets }: { request: WorkRequest; assets: A
             })),
           },
         });
+        await requestStore.refresh().catch(() => undefined);
         toast.success("บันทึกข้อมูลการประเมินเรียบร้อย");
         navigate("/board");
       } catch (cause) {
@@ -596,9 +601,8 @@ function AssessmentEditor({ request, assets }: { request: WorkRequest; assets: A
         <div className="container py-3 flex flex-wrap items-center gap-3">
           {saveError && <p role="alert" className="w-full text-sm text-destructive">{saveError}</p>}
           <div className="flex-1 hidden sm:block text-sm text-muted-foreground">
-            บันทึกพร้อมสถานะงาน <strong className="text-foreground">{STATUS_LABEL[useServerTrial ? assessmentStatus : status]}</strong>
+            บันทึกพร้อมสถานะงาน <strong className="text-foreground">{STATUS_LABEL[db ? assessmentStatus : status]}</strong>
           </div>
-          {!useServerTrial && <>
           <Button variant="outline" className="hidden md:inline-flex" onClick={() => applyStatusAction("assess", "ประเมินงาน") }>
             ประเมินงาน
           </Button>
@@ -608,7 +612,6 @@ function AssessmentEditor({ request, assets }: { request: WorkRequest; assets: A
           <Button variant="outline" className="hidden md:inline-flex" onClick={() => applyStatusAction("done", "ปิดงาน")}>
             ปิดงาน
           </Button>
-          </>}
           <Button variant="outline" onClick={() => navigate("/board")} className="flex-1 sm:flex-initial">
             ยกเลิก
           </Button>

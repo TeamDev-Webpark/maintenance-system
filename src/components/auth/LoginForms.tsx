@@ -10,6 +10,7 @@ import { DEMO_PASSWORD, ROLE_HOME, ROLE_LABEL, SESSION_KEY, findAccount } from "
 import { SIGN_IN_ERROR_TEXT, TRIAL_WEEKDAYS, trialStore } from "@/lib/trialStore";
 import { LOCK_MS, formatWait, signInLimiter } from "@/lib/signInLimiter";
 import { trialApi, useServerTrial } from "@/lib/trialApi";
+import { accountFor } from "@/lib/demoAccounts";
 
 /** ช่องกรอกพร้อมไอคอนนำหน้า */
 export function IconField({ id, label, icon, hint, ...input }: { id: string; label: string; icon: ReactNode; hint?: string } & React.ComponentProps<typeof Input>) {
@@ -44,8 +45,8 @@ export function StaffLoginForm() {
       setError("");
       try {
         await trialApi("admin-login", { body: { email: email.trim().toLowerCase(), password } });
-        sessionStorage.removeItem(SESSION_KEY);
-        navigate("/superadmin/dashboard?tab=trial-keys", { replace: true });
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(accountFor("superadmin", "org-a")));
+        navigate("/superadmin/dashboard", { replace: true });
       } catch (cause) {
         setError((cause as Error).message);
       } finally {

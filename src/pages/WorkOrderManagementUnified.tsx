@@ -1,7 +1,7 @@
 import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { AppNavbar } from "@/components/AppNavbar";
 import React, { useState, useMemo } from "react";
-import { useNavigate, useOutletContext } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   Wrench,
   Search,
@@ -46,7 +46,6 @@ import {
 import { toast } from "sonner";
 import { useRequests, requestStore } from "@/lib/requestStore";
 import { ensureWritable } from "@/lib/trialStore";
-import { trialApi, TrialApiError, useServerTrial, useServerWorkOrders, type TrialIdentity } from "@/lib/trialApi";
 import {
   WorkRequest,
   TECHNICIAN_MAP,
@@ -85,12 +84,7 @@ interface WorkOrderManagementUnifiedProps {
 
 export default function WorkOrderManagementUnified({ embedded = false }: WorkOrderManagementUnifiedProps) {
   const navigate = useNavigate();
-  const identity = useOutletContext<TrialIdentity | null>();
-  const canEdit = !useServerTrial || identity?.role === "admin";
-  const demoRequests = useRequests();
-  const { orders, error: ordersError, reload } = useServerWorkOrders();
-  const requests = useServerTrial ? orders : demoRequests;
-  const [saving, setSaving] = useState(false);
+  const requests = useRequests();
 
   // Search & Filter state
   const [searchTerm, setSearchTerm] = useState("");
@@ -137,32 +131,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
   }, [requests]);
 
   // Handle Save from Unified Edit Modal
-  const handleEditConfirm = async (payload: EditWorkOrderPayload) => {
-    if (useServerTrial) {
-      if (!canEdit || saving || !editingRequest) return;
-      const changes = {
-        ...(payload.status !== editingRequest.status && { status: payload.status }),
-        ...(payload.priority !== editingRequest.priority && { priority: payload.priority }),
-        ...((payload.technicianId || null) !== (editingRequest.assigned_to ?? null) && { assigned_to: payload.technicianId || null }),
-      };
-      if (!Object.keys(changes).length) { setEditingRequest(null); return; }
-      setSaving(true);
-      try {
-        await trialApi("work-order/update", { body: { request_id: payload.requestId, ...changes } });
-        reload();
-        setEditingRequest(null);
-        toast.success(`บันทึกใบงาน ${payload.requestId} แล้ว`);
-      } catch (cause) {
-        if (cause instanceof TrialApiError && cause.code === "session_unavailable") {
-          setEditingRequest(null);
-          reload();
-        }
-        toast.error((cause as Error).message);
-      } finally {
-        setSaving(false);
-      }
-      return;
-    }
+  const handleEditConfirm = (payload: EditWorkOrderPayload) => {
     if (!ensureWritable()) return;
     // 1. Update in request store
     requestStore.setStatus(payload.requestId, payload.status, payload.technicianId, {
@@ -234,22 +203,16 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
 
   const navbar = (
     <AppNavbar
-      role={useServerTrial ? "requester" : "superadmin"}
-      subtitle={canEdit ? "มอบหมาย & ปรับสถานะ" : "ดูใบแจ้งซ่อมขององค์กร"}
+      role="superadmin"
+      subtitle="มอบหมาย & ปรับสถานะ"
       title="จัดการงานซ่อมบำรุงแบบรวมศูนย์"
       className="sticky top-0"
-      actions={
-        <div className="flex items-center gap-2">
-          {useServerTrial && canEdit && <Button type="button" variant="ghost"
-            className="text-primary-foreground hover:bg-white/10" onClick={() => navigate("/admin/spare-parts")}>คลังอะไหล่</Button>}
-          <div className="rounded-lg bg-background text-foreground">{viewToggle}</div>
-        </div>
-      }
+      actions={<div className="rounded-lg bg-background text-foreground">{viewToggle}</div>}
       leading={
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => navigate(useServerTrial ? "/trial/roles" : "/superadmin/dashboard")}
+          onClick={() => navigate("/superadmin/dashboard")}
           className="shrink-0 text-white hover:bg-white/10"
           aria-label="กลับไปแดชบอร์ดหลัก"
         >
@@ -296,7 +259,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
               </Badge>
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
-              {canEdit ? <>คลิก <Pencil className="inline h-3 w-3 text-primary" /> เพื่อมอบหมายช่างและปรับสถานะงาน</> : "ดูสถานะและผู้รับผิดชอบใบแจ้งซ่อมในองค์กร"}
+              คลิกที่ไอคอนดินสอ (<Pencil className="inline h-3 w-3 text-primary -mt-0.5 ml-1 mr-0.5" />แก้ไข) ในตารางเพื่อมอบหมายช่าง กำหนดวันนัดหมาย และปรับสถานะงาน
             </p>
           </div>
           <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -312,7 +275,6 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
           : "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex-1 space-y-4 sm:space-y-6 w-full"
       )}>
 
-        {ordersError && <p role="alert" className="text-sm text-destructive">{ordersError}</p>}
         {/* ── KPI Metric Cards (shared KpiCard) ── */}
         <div className="grid grid-cols-2 gap-2 sm:gap-3.5 md:grid-cols-5 md:gap-2">
           <KpiCard className="col-span-2 md:col-span-1" label="งานทั้งหมด" value={stats.total} accentClass="border-l-blue-500"
@@ -531,14 +493,14 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                   {/* Mobile Actions: Touch-friendly buttons */}
                   <div className="pt-2 border-t border-border flex items-center gap-2">
                     {/* ── Prominent Pencil Edit Button (Touch Target 40px) ── */}
-                    {canEdit && <Button
+                    <Button
                       size="sm"
                       onClick={() => setEditingRequest(req)}
                       className="flex-1 h-10 text-xs bg-primary hover:bg-primary/90 text-primary-foreground font-semibold gap-1.5 rounded-lg shadow-2xs active:scale-[0.98]"
                     >
                       <Pencil className="h-4 w-4" />
                       แก้ไขงาน
-                    </Button>}
+                    </Button>
 
                     <Button
                       variant="outline"
@@ -550,7 +512,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                       <Eye className="h-4 w-4" />
                     </Button>
 
-                    {!useServerTrial && <Button
+                    <Button
                       variant="outline"
                       size="sm"
                       onClick={() => setCancelModalReq(req)}
@@ -558,7 +520,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                       title="ยกเลิกงาน"
                     >
                       <XCircle className="h-4 w-4" />
-                    </Button>}
+                    </Button>
                   </div>
                 </Card>
               );
@@ -689,7 +651,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                             <td className="px-2.5 py-1.5 xl:px-3 text-right">
                               <div className="flex items-center justify-end gap-1">
                                 {/* ── THE PENCIL ICON BUTTON (EDIT) ── */}
-                                {canEdit && <Button
+                                <Button
                                   variant="outline"
                                   size="sm"
                                   className="h-8 px-2 text-xs font-semibold text-primary hover:text-primary-foreground hover:bg-primary border-primary/30 shadow-2xs transition-all gap-1.5"
@@ -698,7 +660,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                                 >
                                   <Pencil className="h-3.5 w-3.5" />
                                   <span>แก้ไข</span>
-                                </Button>}
+                                </Button>
 
                                 {/* Details */}
                                 <Button
@@ -713,7 +675,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                                 </Button>
 
                                 {/* Cancel */}
-                                {!useServerTrial && <Button
+                                <Button
                                   variant="ghost"
                                   size="sm"
                                   className="h-8 w-7 shrink-0 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
@@ -722,7 +684,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                                   title="ยกเลิกใบงานนี้"
                                 >
                                   <XCircle className="h-4 w-4" />
-                                </Button>}
+                                </Button>
                               </div>
                             </td>
                           </tr>
@@ -791,14 +753,14 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
                         รายละเอียด
                       </Button>
 
-                      {canEdit && <Button
+                      <Button
                         size="sm"
                         onClick={() => setEditingRequest(req)}
                         className="text-xs h-8 bg-primary text-primary-foreground hover:bg-primary/90 gap-1.5 font-semibold"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                         แก้ไขงาน
-                      </Button>}
+                      </Button>
                     </div>
                   </Card>
                 );
@@ -810,13 +772,12 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
       </main>
 
       {/* ── UNIFIED EDIT MODAL (Combined Assign & Status) ── */}
-      {editingRequest && <EditWorkOrderModal
+      <EditWorkOrderModal
         isOpen={Boolean(editingRequest)}
-        onClose={() => { if (!saving) setEditingRequest(null); }}
+        onClose={() => setEditingRequest(null)}
         request={editingRequest}
         onConfirm={handleEditConfirm}
-        saving={saving}
-      />}
+      />
 
       {/* ── Detail Modal (Mobile & iPad Responsive) ── */}
       {detailModalReq && (
@@ -884,7 +845,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
               >
                 ปิดหน้าต่าง
               </Button>
-              {canEdit && <Button
+              <Button
                 size="sm"
                 className="h-9 bg-primary text-primary-foreground gap-1.5 text-xs font-semibold"
                 onClick={() => {
@@ -895,7 +856,7 @@ export default function WorkOrderManagementUnified({ embedded = false }: WorkOrd
               >
                 <Pencil className="h-3.5 w-3.5" />
                 แก้ไขงานนี้
-              </Button>}
+              </Button>
             </div>
           </Card>
         </div>

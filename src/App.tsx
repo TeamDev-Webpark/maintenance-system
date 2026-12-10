@@ -36,7 +36,7 @@ import { TrialGate } from "./components/TrialGate.tsx";
 import { RequireRole } from "./components/RouteGuards.tsx";
 import { ROUTE_ROLES } from "./lib/routeAccess.ts";
 import TrialRolePicker from "./pages/TrialRolePicker.tsx";
-import { ServerTrialGate, ServerTrialRole } from "@/components/ServerTrialGate";
+import { DatabaseSession } from "@/components/DatabaseSession";
 import { useServerTrial } from "@/lib/trialApi";
 
 const queryClient = new QueryClient();
@@ -48,52 +48,16 @@ const App = () => (
       <Sonner />
       <ErrorBoundary>
         <BrowserRouter>
-          {useServerTrial ? (
-            <Routes>
-              <Route path="/" element={<LoginSplit />} />
-              <Route path="/admin" element={<Login />} />
-              <Route element={<ServerTrialGate key="admin" admin />}>
-                <Route path="/superadmin/dashboard" element={<SuperadminDashboard />} />
-              </Route>
-              <Route element={<ServerTrialGate key="trial" />}>
-                <Route path="/trial/roles" element={<TrialRolePicker />} />
-                <Route element={<ServerTrialRole roles={["requester", "admin"]} />}>
-                  <Route path="/request" element={<RequestForm />} />
-                </Route>
-                <Route element={<ServerTrialRole roles={["admin"]} />}>
-                  <Route path="/admin/dashboard" element={<Navigate to="/work-orders" replace />} />
-                  <Route path="/spare-parts" element={<SpareParts />} />
-                  <Route path="/admin/spare-parts" element={<SpareParts />} />
-                </Route>
-                <Route element={<ServerTrialRole roles={["requester", "technician", "admin", "executive"]} />}>
-                  <Route path="/work-orders" element={<WorkOrderManagementUnified />} />
-                  <Route path="/trial/work-order" element={<Navigate to="/work-orders" replace />} />
-                </Route>
-                <Route element={<ServerTrialRole roles={["technician"]} />}>
-                  <Route path="/board" element={<TechnicianBoard />} />
-                  <Route path="/assessment/:id" element={<AssessmentForm />} />
-                </Route>
-                <Route element={<ServerTrialRole roles={["pm"]} />}>
-                  <Route element={<PMDashboard />}>
-                    <Route path="/pm/dashboard" element={<p className="rounded-lg border bg-card p-4">กำลังเตรียมการเชื่อมข้อมูลแผนบำรุงรักษากับระบบทดลอง</p>} />
-                  </Route>
-                </Route>
-                <Route element={<ServerTrialRole roles={["executive"]} />}>
-                  <Route path="/executive/dashboard" element={<ExecutiveDashboard />} />
-                </Route>
-              </Route>
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          ) : <Routes>
+          <Routes>
             {/* หน้าเข้าสู่ระบบหลัก: แบ่งจอ 40/60 เปิดที่แท็บทดลองใช้ */}
             <Route path="/" element={<LoginSplit />} />
             <Route path="/admin" element={<Login />} />
             <Route path="/login/card" element={<Navigate to="/admin" replace />} />
             <Route path="/login/split" element={<Navigate to="/" replace />} />
-            <Route path="/trial/roles" element={<TrialRolePicker />} />
+            <Route path="/trial/roles" element={useServerTrial ? <DatabaseSession picker><TrialRolePicker /></DatabaseSession> : <TrialRolePicker />} />
             <Route path="/activate" element={<Navigate to="/" replace />} />
             {/* ทุกหน้าในระบบผ่านการตรวจสิทธิ์ทดลองใช้จากจุดเดียว */}
-            <Route element={<TrialGate />}>
+            <Route element={useServerTrial ? <DatabaseSession><TrialGate /></DatabaseSession> : <TrialGate />}>
             <Route element={<RequireRole roles={ROUTE_ROLES.board} />}>
               <Route path="/board" element={<TechnicianBoard />} />
             </Route>
@@ -158,7 +122,7 @@ const App = () => (
             </Route>
             </Route>
             <Route path="*" element={<NotFound />} />
-          </Routes>}
+          </Routes>
         </BrowserRouter>
       </ErrorBoundary>
     </TooltipProvider>

@@ -80,6 +80,7 @@ export const accountFor = (role: Role, orgId: OrgId) =>
   DEMO_ACCOUNTS.find((a) => a.role === role && (role === "superadmin" || a.orgId === orgId))!;
 
 export interface SessionUser {
+  email?: string;
   emp_id?: string;
   name?: string;
   department?: string;

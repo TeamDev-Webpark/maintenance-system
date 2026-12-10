@@ -1,6 +1,6 @@
 import { AppNavbar } from "@/components/AppNavbar";
 import { useMemo, useRef, useState } from "react";
-import { useNavigate, useOutletContext } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Bell, Filter, LayoutGrid, List, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card } from "@/components/ui/card";
 import { JobCard } from "@/components/JobCard";
-import { trialApi, useServerTrial, useServerWorkOrders, type TrialIdentity } from "@/lib/trialApi";
 import { requestStore, useRequests } from "@/lib/requestStore";
 import { ensureWritable } from "@/lib/trialStore";
 import {
@@ -72,10 +71,7 @@ const searchIndex = (request: WorkRequest) => {
 
 export default function TechnicianBoard() {
   const navigate = useNavigate();
-  const identity = useOutletContext<TrialIdentity | null>();
-  const demoRequests = useRequests();
-  const { orders, error, reload } = useServerWorkOrders();
-  const requests = useServerTrial ? orders : demoRequests;
+  const requests = useRequests();
   const kanbanScrollRef = useRef<HTMLDivElement | null>(null);
   const isPanningRef = useRef(false);
   const panStartXRef = useRef(0);
@@ -84,7 +80,7 @@ export default function TechnicianBoard() {
     emp_id?: string;
     name?: string;
   };
-  const currentTech = useServerTrial ? identity?.technician_id ?? "" : sessionUser.emp_id || "TECH001";
+  const currentTech = sessionUser.emp_id || "TECH001";
   const currentTechName = sessionUser.name || "สมศักดิ์ ช่างไฟ";
 
  const [search, setSearch] = useState("");
@@ -95,7 +91,6 @@ export default function TechnicianBoard() {
   const [timeSort, setTimeSort] = useState<"reported-desc" | "reported-asc">("reported-desc");
   const [view, setView] = useState<"kanban" | "list">("kanban");
   const [draggedId, setDraggedId] = useState<string | null>(null);
-  const [accepting, setAccepting] = useState(false);
 
   const filtered = useMemo(() => {
     return requests
@@ -133,22 +128,7 @@ export default function TechnicianBoard() {
     };
   }, [filtered, currentTech]);
 
-  const handleAccept = async (id: string) => {
-    if (useServerTrial) {
-      if (accepting) return;
-      setAccepting(true);
-      try {
-        await trialApi("work-order/accept", { body: { request_id: id } });
-        toast.success("รับงานสำเร็จ");
-        navigate(`/assessment/${id}`);
-      } catch (cause) {
-        toast.error((cause as Error).message);
-        reload();
-      } finally {
-        setAccepting(false);
-      }
-      return;
-    }
+  const handleAccept = (id: string) => {
     if (!ensureWritable()) return;
     requestStore.setStatus(id, "assess", currentTech, {
       actorName: TECHNICIAN_NAME,
@@ -160,15 +140,8 @@ export default function TechnicianBoard() {
     setTimeout(() => navigate(`/assessment/${id}`), 350);
   };
 
-  const canAccept = (request: WorkRequest) => !useServerTrial
-    || (!accepting && request.status === "open" && (!request.assigned_to || request.assigned_to === currentTech));
-  const openAssessment = (request: WorkRequest) => !useServerTrial
-    || (request.assigned_to === currentTech && ["assess", "waiting", "doing"].includes(request.status))
-    ? (id: string) => navigate(`/assessment/${id}`)
-    : undefined;
-
   const handleChangeStatus = (id: string, status: Status, actionLabel: string) => {
-    if (useServerTrial || !ensureWritable()) return;
+    if (!ensureWritable()) return;
     requestStore.setStatus(id, status, currentTech, {
       actorName: TECHNICIAN_NAME,
       note: `อัปเดตเป็น ${STATUS_LABEL[status]} ผ่าน Technician Board`,
@@ -262,7 +235,7 @@ export default function TechnicianBoard() {
         subtitle="Technician Board"
         title="กระดานงานช่าง"
         className="sticky top-0 z-20"
-        actions={useServerTrial ? undefined :
+        actions={
           <div className="flex items-center gap-1 sm:gap-2">
             <Button
               variant="ghost"
@@ -279,7 +252,6 @@ export default function TechnicianBoard() {
       />
 
       <div className="container py-4 space-y-4 max-w-full">
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="grid grid-cols-2 sm:grid-cols-10 2xl:flex 2xl:flex-nowrap 2xl:items-center gap-2">
           {/* 1. Search Bar */}
           <div className="col-span-2 sm:col-span-7 lg:col-span-8 2xl:flex-1 relative min-w-0">
@@ -429,19 +401,19 @@ export default function TechnicianBoard() {
                     <div className="space-y-3 min-h-[18rem]">
                       {columnRequests.length === 0 ? (
                         <div className="rounded-lg border border-dashed border-border bg-muted/20 p-4 text-center text-sm text-muted-foreground">
-                          {useServerTrial ? "ไม่มีใบงานในสถานะนี้" : "ลากการ์ดมาวางที่คอลัมน์นี้"}
+                          ลากการ์ดมาวางที่คอลัมน์นี้
                         </div>
                       ) : (
                         columnRequests.map((request) => (
                           <JobCard
                             key={request.request_id}
                             request={request}
-                            onOpen={openAssessment(request)}
+                            onOpen={(id) => navigate(`/assessment/${id}`)}
                             onAccept={handleAccept}
                             onChangeStatus={handleChangeStatus}
-                            showAccept={column.key === "open" && canAccept(request)}
-                            showQuickActions={!useServerTrial && column.key !== "open" && column.key !== "complete"}
-                            draggable={!useServerTrial}
+                            showAccept={column.key === "open"}
+                            showQuickActions={column.key !== "open" && column.key !== "complete"}
+                            draggable
                             onDragStart={() => handleDragStart(request.request_id)}
                             onDragEnd={handleDragEnd}
                           />
@@ -459,12 +431,10 @@ export default function TechnicianBoard() {
               <JobCard
                 key={request.request_id}
                 request={request}
-                onOpen={openAssessment(request)}
+                onOpen={(id) => navigate(`/assessment/${id}`)}
                 onAccept={handleAccept}
                 onChangeStatus={handleChangeStatus}
-                showAccept={canAccept(request)}
-                showQuickActions={!useServerTrial}
-                draggable={!useServerTrial}
+                draggable
                 onDragStart={() => handleDragStart(request.request_id)}
                 onDragEnd={handleDragEnd}
               />

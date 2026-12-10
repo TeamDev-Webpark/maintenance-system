@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Navigate, useNavigate, useOutletContext } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
+import { useServerIdentity } from "@/components/DatabaseSession";
 import { ArrowRight, Clock, Lock, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,13 +10,13 @@ import { ROLE_HOME, ROLE_LABEL, SESSION_KEY, TRIAL_ROLES, accountFor, type Role 
 import { ROLE_CARDS } from "@/lib/roleCards";
 import { formatThaiDateTime, trialRemaining, trialStore, useCurrentTrial, useNow } from "@/lib/trialStore";
 import { TrialEndedScreen } from "@/components/TrialGate";
-import { trialApi, useServerTrial, type TrialIdentity } from "@/lib/trialApi";
+import { trialApi, useServerTrial } from "@/lib/trialApi";
 
 /** หน้าเลือกบทบาทของผู้ทดลองใช้ (เข้าด้วยอีเมล + รหัสทดลองใช้) กลับมาเปลี่ยนบทบาทได้ตลอดช่วงทดลอง */
 const TrialRolePicker = () => {
   const navigate = useNavigate();
   const { user, key, status, now: demoNow } = useCurrentTrial();
-  const identity = useOutletContext<TrialIdentity | null>();
+  const identity = useServerIdentity();
   const now = useNow();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");

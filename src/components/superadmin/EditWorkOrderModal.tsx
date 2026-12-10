@@ -41,7 +41,6 @@ import {
 } from "@/lib/mockData";
 import { MOCK_TEAM_TECHNICIANS, TeamTechnician } from "@/lib/teamMockData";
 import { cn } from "@/lib/utils";
-import { useServerTrial } from "@/lib/trialApi";
 
 export interface EditWorkOrderPayload {
   requestId: string;
@@ -66,7 +65,6 @@ interface EditWorkOrderModalProps {
   onClose: () => void;
   request: WorkRequest | null;
   onConfirm: (payload: EditWorkOrderPayload) => void;
-  saving?: boolean;
 }
 
 const DURATION_PRESETS = ["30 นาที", "1 ชั่วโมง", "2 ชั่วโมง", "4 ชั่วโมง", "1 วัน"];
@@ -108,7 +106,6 @@ export function EditWorkOrderModal({
   onClose,
   request,
   onConfirm,
-  saving = false,
 }: EditWorkOrderModalProps) {
   if (!isOpen || !request) return null;
 
@@ -122,7 +119,7 @@ export function EditWorkOrderModal({
 
   // Form states - Assignment & Dispatch
   const [selectedTechId, setSelectedTechId] = useState<string>(
-    request.assigned_to || (useServerTrial ? "" : "TECH001")
+    request.assigned_to || "TECH001"
   );
   const [selectedCoTechId, setSelectedCoTechId] = useState<string>("");
   const [scheduleType, setScheduleType] = useState<"urgent" | "scheduled">("urgent");
@@ -144,7 +141,7 @@ export function EditWorkOrderModal({
     if (request) {
       setSelectedStatus(request.status);
       setSelectedPriority(request.priority);
-      setSelectedTechId(request.assigned_to || (useServerTrial ? "" : "TECH001"));
+      setSelectedTechId(request.assigned_to || "TECH001");
       setSelectedCoTechId("");
       setScheduleType("urgent");
       setInstructions("");
@@ -211,8 +208,6 @@ export function EditWorkOrderModal({
   // Filtered technicians
   const filteredTechnicians = useMemo(() => {
     return allTechnicians
-      // The trial has one technician session; an order given to anyone else cannot be worked.
-      .filter((tech) => !useServerTrial || tech.id === "TECH001")
       .filter((tech) => {
         const matchSearch =
           searchQuery === "" ||
@@ -256,15 +251,15 @@ export function EditWorkOrderModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving || (!selectedTech && !useServerTrial)) return;
+    if (!selectedTech) return;
 
     onConfirm({
       requestId: request.request_id,
       status: selectedStatus,
       priority: selectedPriority,
       statusNote,
-      technicianId: selectedTech?.id ?? "",
-      technicianName: selectedTech?.name ?? "ยังไม่มอบหมาย",
+      technicianId: selectedTech.id,
+      technicianName: selectedTech.name,
       coTechnicianId: selectedCoTechId || undefined,
       scheduleType,
       scheduledDate: scheduleType === "scheduled" ? scheduledDate : undefined,
@@ -342,7 +337,7 @@ export function EditWorkOrderModal({
             </div>
 
             {/* ── Mode Tabs (Touch-friendly & Clean on Mobile/iPad) ── */}
-            {!useServerTrial && <div className="px-3.5 sm:px-5 pt-2 pb-1.5 border-b border-border bg-card shrink-0">
+            <div className="px-3.5 sm:px-5 pt-2 pb-1.5 border-b border-border bg-card shrink-0">
               <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                 <TabsList className="grid grid-cols-3 w-full sm:max-w-md h-9 bg-muted/70 p-0.5 rounded-lg">
                   <TabsTrigger value="all-in-one" className="text-xs font-medium gap-1 sm:gap-1.5 py-1">
@@ -362,7 +357,7 @@ export function EditWorkOrderModal({
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
-            </div>}
+            </div>
 
             {/* ── Main Form Body (Smooth Touch Scrolling) ── */}
             <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
@@ -448,7 +443,7 @@ export function EditWorkOrderModal({
                       </div>
 
                       {/* 3. Schedule & Estimated Time */}
-                      <div hidden={useServerTrial} className="p-3 sm:p-3.5 rounded-xl border border-border bg-card space-y-2.5 shadow-2xs">
+                      <div className="p-3 sm:p-3.5 rounded-xl border border-border bg-card space-y-2.5 shadow-2xs">
                         <label className="text-xs font-bold text-foreground flex items-center justify-between">
                           <span className="flex items-center gap-1.5">
                             <Clock className="h-3.5 w-3.5 text-blue-500 shrink-0" />
@@ -533,7 +528,7 @@ export function EditWorkOrderModal({
                       </div>
 
                       {/* 4. Notes & Audit */}
-                      <div hidden={useServerTrial} className="p-3 sm:p-3.5 rounded-xl border border-border bg-card space-y-2 shadow-2xs">
+                      <div className="p-3 sm:p-3.5 rounded-xl border border-border bg-card space-y-2 shadow-2xs">
                         <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
                           <FileText className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                           4. บันทึกการแก้ไข / หมายเหตุ (Audit Note)
@@ -699,7 +694,7 @@ export function EditWorkOrderModal({
                       </div>
 
                       {/* Co-technician & Safety Presets */}
-                      <div hidden={useServerTrial} className="p-3 sm:p-3.5 rounded-xl border border-border bg-card space-y-3 shadow-2xs">
+                      <div className="p-3 sm:p-3.5 rounded-xl border border-border bg-card space-y-3 shadow-2xs">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                           <div>
                             <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5 mb-1.5">
@@ -917,7 +912,7 @@ export function EditWorkOrderModal({
                   </Button>
                   <Button
                     type="submit"
-                    disabled={saving || (!useServerTrial && !selectedTech)}
+                    disabled={!selectedTech}
                     size="sm"
                     className="flex-1 sm:flex-none h-10 sm:h-9 px-4 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs rounded-lg shadow-xs flex items-center justify-center gap-1.5"
                   >

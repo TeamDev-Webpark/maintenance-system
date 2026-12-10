@@ -4,6 +4,7 @@ import { ArrowRight, Info, KeyRound, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconField } from "@/components/auth/LoginForms";
 import { trialApi, TrialApiError } from "@/lib/trialApi";
+import { SESSION_KEY } from "@/lib/demoAccounts";
 
 export function ServerTrialLoginForm() {
   const navigate = useNavigate();
@@ -18,6 +19,7 @@ export function ServerTrialLoginForm() {
     setError("");
     try {
       await trialApi("login", { body: { email: email.trim(), key: code.trim(), transfer } });
+      sessionStorage.removeItem(SESSION_KEY);
       navigate("/trial/roles", { replace: true });
     } catch (cause) {
       if (cause instanceof TrialApiError && cause.code === "transfer_required") {

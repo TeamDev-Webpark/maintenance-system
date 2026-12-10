@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { ArrowLeftRight, ChevronDown, Clock, LogOut, Menu, X } from "lucide-react";
-import { useNavigate, useOutletContext } from "react-router-dom";
-import { trialApi, useServerTrial, type TrialIdentity } from "@/lib/trialApi";
+import { useNavigate } from "react-router-dom";
+import { DB_ORG_KEY, isAdminSession, trialApi, useServerTrial } from "@/lib/trialApi";
+import { useServerIdentity } from "@/components/DatabaseSession";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -73,24 +74,25 @@ export function AppNavbar({
 }: AppNavbarProps) {
   const navigate = useNavigate();
   const demoTrial = useTrialCountdown();
-  const identity = useOutletContext<TrialIdentity | null>();
+  const identity = useServerIdentity();
   const now = useNow();
-  const trial = useServerTrial
-    ? identity?.expires_at && {
+  const trial = identity?.expires_at
+    ? {
       key: { email: identity.email, expiresAt: identity.expires_at },
       remaining: trialRemaining(now, identity.expires_at),
     }
     : demoTrial;
-  const session = useServerTrial ? null : getSessionUser();
+  const session = getSessionUser();
   const canPreviewRoles = session?.role === "superadmin" && !session.trial;
   const isPreviewing = !session?.trial && session?.superadminPreview?.role === "superadmin";
-  const selectedRole = useServerTrial ? identity?.role : session?.role;
+  const selectedRole = session?.role;
   const activeRole = selectedRole && Object.prototype.hasOwnProperty.call(profiles, selectedRole) ? selectedRole : role;
   const defaults = profiles[activeRole];
   const name = activeRole === "superadmin" ? defaults.name : identity?.name || session?.name || defaults.name;
   const id = session?.emp_id || defaults.id;
   const department = activeRole === "superadmin" ? defaults.department : session?.department || defaults.department;
   const details = identity?.email ?? `${id} · ${department}`;
+  const organizations = isAdminSession() ? identity?.organizations ?? [] : [];
   const previewRole = (nextRole: Role) => {
     const current = getSessionUser();
     if (current?.role !== "superadmin" || current.trial || !PREVIEW_ROLES.includes(nextRole)) return;
@@ -111,7 +113,7 @@ export function AppNavbar({
   const handleLogout = async () => {
     if (useServerTrial) {
       try {
-        await trialApi(activeRole === "superadmin" ? "admin-logout" : "logout", { body: {} });
+        await trialApi(isAdminSession() ? "admin-logout" : "logout", { body: {} });
       } catch (cause) {
         toast.error((cause as Error).message);
         return;
@@ -216,6 +218,16 @@ export function AppNavbar({
                     <ArrowLeftRight aria-hidden="true" className="h-4 w-4" />
                     กลับเป็น Superadmin
                   </button>
+                )}
+                {organizations.length > 0 && (
+                  <label className="block space-y-1 px-1 py-2 text-xs text-muted-foreground">
+                    องค์กรที่กำลังดู (ข้อมูลจากฐานข้อมูล)
+                    <select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground"
+                      defaultValue={sessionStorage.getItem(DB_ORG_KEY) ?? undefined}
+                      onChange={(event) => { sessionStorage.setItem(DB_ORG_KEY, event.target.value); window.location.reload(); }}>
+                      {organizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
+                    </select>
+                  </label>
                 )}
                 {trial && (
                   <button
