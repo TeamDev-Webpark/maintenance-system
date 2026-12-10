@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:trial": "vite --mode trial-api --strictPort",
     "dev:https": "vite --mode https-local",
     "dev:https:lan": "vite --mode https-local --host",
     "dev:president": "vite --config vite.president.config.ts",

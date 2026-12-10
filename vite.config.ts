@@ -10,6 +10,9 @@ export default defineConfig(({ mode }) => ({
   server: {
     host: "127.0.0.1",
     port: 5173,
+    proxy: mode === "trial-api" ? {
+      "/api": { target: `http://127.0.0.1:${process.env.MAINTENANCE_API_PORT || 8088}`, changeOrigin: true },
+    } : undefined,
     hmr: {
       overlay: false,
     },

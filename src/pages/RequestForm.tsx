@@ -1,6 +1,6 @@
 import { AppNavbar } from "@/components/AppNavbar";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { machines, matches } from "@/features/maintenance/data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +20,7 @@ import {
 } from "@/lib/mockData";
 import { requestStore, useRequests } from "@/lib/requestStore";
 import { ensureWritable } from "@/lib/trialStore";
+import { toWorkRequest, trialApi, useServerTrial, useServerWorkOrders, type ServerOrder } from "@/lib/trialApi";
 import {
   ArrowLeft,
   ArrowRight,
@@ -256,15 +257,20 @@ type OperabilityType = RequestDetails["machine_operability"];
 
 const RequestForm = () => {
   const navigate = useNavigate();
-  const allRequests = useRequests();
+  const demoRequests = useRequests();
+  const { orders: serverOrders, error: ordersError, reload: reloadOrders } = useServerWorkOrders();
+  const allRequests = useServerTrial ? serverOrders : demoRequests;
+  const [saving, setSaving] = useState(false);
+  const draftRequest = useRef<{ fingerprint: string; key: string } | null>(null);
   const currentUser = JSON.parse(sessionStorage.getItem("fixflow_user") ?? "{}") as {
     name?: string;
     department?: string;
     emp_id?: string;
   };
-  const currentUserName = currentUser.name || REQUESTER_NAME;
-  const currentUserId = currentUser.emp_id || "REQ042";
-  const currentDepartment = currentUser.department || "ฝ่ายผลิต";
+  const identity = useOutletContext<{ email: string; name?: string } | null>();
+  const currentUserName = identity?.email ?? (currentUser.name || REQUESTER_NAME);
+  const currentUserId = useServerTrial ? "" : currentUser.emp_id || "REQ042";
+  const currentDepartment = useServerTrial ? "" : currentUser.department || "ฝ่ายผลิต";
 
  const photoInputRef = useRef<HTMLInputElement>(null);
   const qrImageInputRef = useRef<HTMLInputElement>(null);
@@ -319,7 +325,7 @@ const RequestForm = () => {
   const detectorRef = useRef<QRDetector | null>(null);
 
   const myRequests = useMemo(
-    () =>
+    () => useServerTrial ? allRequests :
       allRequests
         .filter((r) =>
           r.reported_by_id
@@ -531,15 +537,16 @@ const RequestForm = () => {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (step < 4) {
       goNext();
       return;
     }
     // The second click of a double-click on step 3's "ถัดไป" lands on "ส่งใบแจ้งซ่อม" in the same spot.
     if (Date.now() - stepEnteredAtRef.current < SUBMIT_GUARD_MS) return;
-    if (!ensureWritable()) return;
+    if (!useServerTrial && !ensureWritable()) return;
     if (!machineComplete) {
       notify.error("กรุณากรอกข้อมูลเครื่องจักรให้ครบ (หรือสแกน QR)");
       return;
@@ -577,7 +584,7 @@ const RequestForm = () => {
       additional_note: additionalNote.trim(),
     };
 
-    const created = requestStore.add({
+    const order = {
       asset_name: `${assetId.trim()} · ${assetType.trim()}`,
       asset_location: location,
       issue_summary: `${issueMessage.trim()} — ${issueDescription.trim()}`,
@@ -588,9 +595,38 @@ const RequestForm = () => {
       reported_by_department: currentDepartment,
       attachments,
       request_details: details,
-    });
+    };
+    let created: WorkRequest;
+    if (useServerTrial) {
+      const body = {
+        asset_name: order.asset_name, asset_location: order.asset_location,
+        issue_summary: order.issue_summary, priority, category, request_details: details,
+      };
+      const fingerprint = JSON.stringify({
+        ...body, request_details: { ...details, reported_date_from_qr: reportedDateFromQr, reported_time_from_qr: reportedTimeFromQr },
+      });
+      if (draftRequest.current?.fingerprint !== fingerprint) {
+        draftRequest.current = { fingerprint, key: crypto.randomUUID() };
+      }
+      setSaving(true);
+      try {
+        const result = await trialApi<{ work_order: ServerOrder }>("work-order/create", {
+          body: { ...body, idempotency_key: draftRequest.current.key },
+        });
+        created = toWorkRequest(result.work_order);
+        draftRequest.current = null;
+        reloadOrders();
+      } catch (cause) {
+        notify.error((cause as Error).message);
+        return;
+      } finally {
+        setSaving(false);
+      }
+    } else {
+      created = requestStore.add(order);
+    }
     notify.success(`ส่งคำขอสำเร็จ — ${created.request_id}`, {
-      description: "งานถูกส่งเข้ากระดานช่างเรียบร้อยแล้ว",
+      description: useServerTrial ? "เปิดใบได้จากหน้าจัดการงานซ่อม" : "งานถูกส่งเข้ากระดานช่างเรียบร้อยแล้ว",
     });
     reset();
     setSubmitted(created);
@@ -1013,7 +1049,10 @@ const RequestForm = () => {
         className="sticky top-0 z-20"
         actions={
           <div className="flex items-center gap-1 sm:gap-2">
-            <Button
+            {useServerTrial ? (
+              <Button type="button" variant="ghost" className="text-primary-foreground hover:bg-white/10"
+                onClick={() => navigate("/work-orders")}>จัดการงานซ่อม</Button>
+            ) : <Button
               variant="ghost"
               size="icon"
               className="text-primary-foreground hover:bg-white/10 relative"
@@ -1026,7 +1065,7 @@ const RequestForm = () => {
                   {Math.min(unreadCount, 99)}
                 </span>
               )}
-            </Button>
+            </Button>}
             <Button
               variant="ghost"
               size="icon"
@@ -1045,6 +1084,7 @@ const RequestForm = () => {
         }
       />
 
+      {ordersError && <p role="alert" className="mx-auto mt-4 text-sm text-destructive">{ordersError}</p>}
       {submitted ? (
         <main className="flex-1 w-full max-w-xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
           <Card className="p-6 sm:p-10 shadow-card flex flex-col items-center text-center gap-5 animate-slide-up">
@@ -1056,7 +1096,7 @@ const RequestForm = () => {
             <div className="space-y-1.5">
               <h1 className="text-2xl font-semibold">ส่งใบแจ้งซ่อมเรียบร้อย</h1>
               <p className="text-muted-foreground">
-                งานถูกส่งเข้ากระดานช่างแล้ว คุณจะได้รับการแจ้งเตือนเมื่อมีความคืบหน้า
+                {useServerTrial ? "บันทึกใบแล้ว คุณเปิดใบนี้เพื่อมอบหมายงานหรือเปลี่ยนสถานะได้" : "งานถูกส่งเข้ากระดานช่างแล้ว คุณจะได้รับการแจ้งเตือนเมื่อมีความคืบหน้า"}
               </p>
             </div>
             <div className="rounded-xl bg-muted px-7 py-3.5">
@@ -1067,9 +1107,10 @@ const RequestForm = () => {
               {submitted.asset_name} · <PriorityBadge priority={submitted.priority} className="align-middle text-[10px] px-1.5 py-0.5" />
             </div>
             <div className="flex flex-col sm:flex-row gap-3 w-full pt-2">
-              <Button type="button" size="lg" className="flex-1 h-12 text-base" onClick={() => setHistoryOpen(true)}>
+              <Button type="button" size="lg" className="flex-1 h-12 text-base"
+                onClick={() => useServerTrial ? navigate("/work-orders") : setHistoryOpen(true)}>
                 <ClipboardList className="h-4 w-4" />
-                ดูรายการที่ฉันแจ้ง
+                {useServerTrial ? "จัดการงานซ่อม" : "ดูรายการที่ฉันแจ้ง"}
               </Button>
               <Button
                 type="button"
@@ -1631,7 +1672,7 @@ const RequestForm = () => {
                     {showErrors && step2Errors.priority && <p className="text-xs text-destructive">กรุณาเลือกความเร่งด่วน</p>}
                   </fieldset>
 
-                  <div className="space-y-3">
+                  {!useServerTrial && <div className="space-y-3">
                     <div>
                       <span className="font-semibold">รูปภาพ / เอกสาร</span>
                       <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">แนะนำ</span>
@@ -1693,7 +1734,7 @@ const RequestForm = () => {
                         </button>
                       )}
                     </div>
-                  </div>
+                  </div>}
                 </div>
               )}
 
@@ -1818,7 +1859,7 @@ const RequestForm = () => {
                     </div>
                     <ReviewItem k="ความถี่" v={frequencyLabel} />
                     <ReviewItem k="สถานะเครื่อง" v={operabilityLabel} />
-                    <ReviewItem k="ไฟล์แนบ" v={attachments.length ? `${attachments.length} ไฟล์` : "ไม่มี"} />
+                    {!useServerTrial && <ReviewItem k="ไฟล์แนบ" v={attachments.length ? `${attachments.length} ไฟล์` : "ไม่มี"} />}
                   </ReviewSection>
 
                   <ReviewSection n={3} title="การเข้าพื้นที่" onEdit={() => goToStep(3)}>
@@ -1925,7 +1966,7 @@ const RequestForm = () => {
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               ) : (
-                <Button key="send" type="submit" variant="hero" className="h-12 px-7 text-base">
+                <Button key="send" type="submit" variant="hero" className="h-12 px-7 text-base" disabled={saving}>
                   <Send className="h-4 w-4" />
                   ส่งใบแจ้งซ่อม
                 </Button>

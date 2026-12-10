@@ -1,18 +1,19 @@
 import type { ReactNode } from "react";
 import { ArrowLeftRight, ChevronDown, Clock, LogOut, Menu, X } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
+import { trialApi, useServerTrial, type TrialIdentity } from "@/lib/trialApi";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { accountFor, getSessionUser, ROLE_HOME, ROLE_LABEL, SESSION_KEY, PREVIEW_ROLES } from "@/lib/demoAccounts";
-import { formatThaiDateTime, trialRemaining, useCurrentTrial, type TrialKey, type TrialRemaining } from "@/lib/trialStore";
+import { formatThaiDateTime, trialRemaining, useCurrentTrial, useNow, type TrialRemaining } from "@/lib/trialStore";
 
 /** เวลาทดลองใช้ที่เหลือของผู้ใช้ที่ล็อกอินอยู่ (ไม่ใช่ผู้ทดลอง หรือใช้ไม่ได้แล้ว → undefined) */
-function useTrialCountdown(): { key: TrialKey & { expiresAt: string }; remaining: TrialRemaining } | undefined {
+function useTrialCountdown(): { key: { email: string; expiresAt: string }; remaining: TrialRemaining } | undefined {
   const { key, status, now } = useCurrentTrial();
   if (!key?.expiresAt || status !== "active") return undefined;
-  return { key: key as TrialKey & { expiresAt: string }, remaining: trialRemaining(now, key.expiresAt) };
+  return { key: { email: key.email, expiresAt: key.expiresAt }, remaining: trialRemaining(now, key.expiresAt) };
 }
 
 /** ป้ายเวลาที่เหลือบนปุ่มโปรไฟล์ — สีแดงเมื่อใกล้หมด */
@@ -71,16 +72,25 @@ export function AppNavbar({
   role, title = "Maintenance Operations", subtitle, actions, actionsClassName, leading, titleAction, profileSummary, menu, className,
 }: AppNavbarProps) {
   const navigate = useNavigate();
-  const trial = useTrialCountdown();
-  const session = getSessionUser();
+  const demoTrial = useTrialCountdown();
+  const identity = useOutletContext<TrialIdentity | null>();
+  const now = useNow();
+  const trial = useServerTrial
+    ? identity?.expires_at && {
+      key: { email: identity.email, expiresAt: identity.expires_at },
+      remaining: trialRemaining(now, identity.expires_at),
+    }
+    : demoTrial;
+  const session = useServerTrial ? null : getSessionUser();
   const canPreviewRoles = session?.role === "superadmin" && !session.trial;
   const isPreviewing = !session?.trial && session?.superadminPreview?.role === "superadmin";
-  const activeRole = session?.role && Object.prototype.hasOwnProperty.call(profiles, session.role) ? session.role : role;
+  const selectedRole = useServerTrial ? identity?.role : session?.role;
+  const activeRole = selectedRole && Object.prototype.hasOwnProperty.call(profiles, selectedRole) ? selectedRole : role;
   const defaults = profiles[activeRole];
-  const name = activeRole === "superadmin" ? defaults.name : session?.name || defaults.name;
+  const name = activeRole === "superadmin" ? defaults.name : identity?.name || session?.name || defaults.name;
   const id = session?.emp_id || defaults.id;
   const department = activeRole === "superadmin" ? defaults.department : session?.department || defaults.department;
-  const details = `${id} · ${department}`;
+  const details = identity?.email ?? `${id} · ${department}`;
   const previewRole = (nextRole: Role) => {
     const current = getSessionUser();
     if (current?.role !== "superadmin" || current.trial || !PREVIEW_ROLES.includes(nextRole)) return;
@@ -98,7 +108,15 @@ export function AppNavbar({
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(current.superadminPreview));
     navigate(ROLE_HOME.superadmin, { replace: true });
   };
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    if (useServerTrial) {
+      try {
+        await trialApi(activeRole === "superadmin" ? "admin-logout" : "logout", { body: {} });
+      } catch (cause) {
+        toast.error((cause as Error).message);
+        return;
+      }
+    }
     sessionStorage.removeItem(SESSION_KEY);
     if (activeRole === "technician" || activeRole === "requester") {
       toast.success("ออกจากระบบเรียบร้อยแล้ว");

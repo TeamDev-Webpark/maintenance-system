@@ -9,9 +9,10 @@ import { cn } from "@/lib/utils";
 import { DEMO_PASSWORD, ROLE_HOME, ROLE_LABEL, SESSION_KEY, findAccount } from "@/lib/demoAccounts";
 import { SIGN_IN_ERROR_TEXT, TRIAL_WEEKDAYS, trialStore } from "@/lib/trialStore";
 import { LOCK_MS, formatWait, signInLimiter } from "@/lib/signInLimiter";
+import { trialApi, useServerTrial } from "@/lib/trialApi";
 
 /** ช่องกรอกพร้อมไอคอนนำหน้า */
-function IconField({ id, label, icon, hint, ...input }: { id: string; label: string; icon: ReactNode; hint?: string } & React.ComponentProps<typeof Input>) {
+export function IconField({ id, label, icon, hint, ...input }: { id: string; label: string; icon: ReactNode; hint?: string } & React.ComponentProps<typeof Input>) {
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
@@ -30,11 +31,26 @@ export function StaffLoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password) {
       setError("กรุณากรอกอีเมลและรหัสผ่าน");
+      return;
+    }
+    if (useServerTrial) {
+      setPending(true);
+      setError("");
+      try {
+        await trialApi("admin-login", { body: { email: email.trim().toLowerCase(), password } });
+        sessionStorage.removeItem(SESSION_KEY);
+        navigate("/superadmin/dashboard?tab=trial-keys", { replace: true });
+      } catch (cause) {
+        setError((cause as Error).message);
+      } finally {
+        setPending(false);
+      }
       return;
     }
     const account = findAccount(email);
@@ -93,7 +109,7 @@ export function StaffLoginForm() {
         </div>
       </div>
       {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
-      <Button type="submit" size="lg" className="w-full">เข้าสู่ระบบ</Button>
+      <Button type="submit" size="lg" className="w-full" disabled={pending}>เข้าสู่ระบบ</Button>
     </form>
   );
 }

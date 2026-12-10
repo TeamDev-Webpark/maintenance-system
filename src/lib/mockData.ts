@@ -69,6 +69,8 @@ export interface AssessmentReport {
   temp_measure: string;
   communication_log: string;
   internal_note: string;
+  estimated_cost?: number;
+  labor_hours?: number;
   assessment_attachments: RequestAttachment[];
 }
 
@@ -385,6 +387,7 @@ export interface SparePartTransaction {
   part_id: string;
   part_name: string;
   type: "issue" | "receive" | "adjust";
+  source?: "assessment" | "warehouse";
   quantity: number;
   related_request_id?: string;
   performed_by: string;

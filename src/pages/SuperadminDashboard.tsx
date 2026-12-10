@@ -47,6 +47,7 @@ import { usePlans } from "@/features/maintenance/data";
 import SuperadminUserManagement from "./SuperadminUserManagement";
 import DispatchSection from "@/components/superadmin/DispatchSection";
 import { TrialKeysSection } from "@/components/superadmin/TrialKeysSection";
+import { trialApi, useServerTrial } from "@/lib/trialApi";
 import { QCSection } from "@/components/superadmin/QCSection";
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
@@ -145,6 +146,8 @@ const NAV_GROUPS: {
     ],
   },
 ];
+
+const MYSQL_TABS = new Set<NavKey>(["overview", "users", "trial-keys"]);
 
 const NAV_ITEMS: (NavItem | NavSubItem)[] = NAV_GROUPS.flatMap((g) =>
   g.items.flatMap((item) => (item.children ? [item, ...item.children] : [item]))
@@ -413,6 +416,38 @@ function OverviewSection({ requests }: { requests: WorkRequest[] }) {
 }
 
 // ─── Main Component ───────────────────────────────────────────────────────────
+function MysqlOverview() {
+  const [data, setData] = useState<{ total: number; completed: number; critical: number; overdue: number; accounts: number; active: number }>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    trialApi<NonNullable<typeof data>>("admin/overview", { signal: controller.signal })
+      .then(setData)
+      .catch((err: Error) => { if (!controller.signal.aborted) setError(err.message); });
+    return () => controller.abort();
+  }, []);
+  return (
+    <div className="space-y-5 sm:space-y-6">
+      <h2 className="text-2xl font-bold sm:text-3xl">ภาพรวมระบบ</h2>
+      {error && <p role="alert">{error}</p>}
+      {!data && !error && <p role="status">กำลังโหลดภาพรวมจาก MySQL</p>}
+      {data && (
+        <section aria-label="ตัวเลขภาพรวม" className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+          <KpiCard label="งานซ่อมทั้งหมด" value={data.total} sub={`วิกฤติ ${data.critical}`} accentClass="border-l-primary"
+            visual={<KpiIcon><BarChart3 /></KpiIcon>} />
+          <KpiCard label="อัตราเสร็จสิ้น" value={`${data.total ? Math.round(data.completed / data.total * 100) : 0}%`}
+            sub={`${data.completed} จาก ${data.total} งาน`} accentClass="border-l-success"
+            visual={<KpiIcon><ClipboardCheck /></KpiIcon>} />
+          <KpiCard label="บัญชีทดลองใช้งาน" value={data.active} sub={`ทั้งหมด ${data.accounts} องค์กร`} accentClass="border-l-blue-500"
+            visual={<KpiIcon><Users /></KpiIcon>} />
+          <KpiCard label="งานค้างเกิน 24 ชม." value={data.overdue} accentClass="border-l-amber-500"
+            visual={<KpiIcon><Clock /></KpiIcon>} />
+        </section>
+      )}
+    </div>
+  );
+}
+
 export default function SuperadminDashboard() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -429,6 +464,7 @@ export default function SuperadminDashboard() {
   }));
 
   useEffect(() => {
+    if (useServerTrial) return;
     let tab = searchParams.get("tab") as NavKey;
     if (tab === "work-orders-unified") {
       tab = "work-requests";
@@ -484,14 +520,14 @@ export default function SuperadminDashboard() {
           </button>
         }
         menu={{ open: sidebarOpen, toggle: () => setSidebarOpen((open) => !open) }}
-        profileSummary={[
+        profileSummary={useServerTrial ? undefined : [
           { label: "งานทั้งหมด", value: kpi.total, dot: "bg-slate-500" },
           { label: "งานวิกฤติ", value: kpi.critical, dot: "bg-red-500" },
           { label: "ผู้ใช้งาน", value: MOCK_SYSTEM_USERS.filter((user) => user.status === "active").length, dot: "bg-blue-500" },
           { label: "เสร็จสิ้น", value: kpi.complete, dot: "bg-emerald-500" },
         ]}
         actionsClassName="hidden xl:flex"
-        actions={
+        actions={useServerTrial ? undefined :
           <div className="flex items-center gap-2">
             {kpi.critical > 0 && (
               <span className="flex items-center gap-1.5 rounded-full bg-red-500/30 border border-red-400/40 px-3 py-1 text-xs font-semibold">
@@ -574,7 +610,7 @@ export default function SuperadminDashboard() {
                         : 0;
 
                       // Always show badge whenever count > 0 (persistent notification)
-                      const shouldShowBadge = rawBadge > 0;
+                      const shouldShowBadge = !useServerTrial && rawBadge > 0;
 
                       return (
                         <div key={item.key} className="space-y-0.5">
@@ -652,7 +688,7 @@ export default function SuperadminDashboard() {
                                 <div className="ml-4 pl-2.5 border-l-2 border-sidebar-border/60 space-y-0.5 pt-1 lg:group-data-[compact=true]/sidebar:ml-0 lg:group-data-[compact=true]/sidebar:pl-0">
                                   {item.children!.map((sub) => {
                                     const isSubActive = activeNav === sub.key;
-                                    const subBadge = sub.key === "dispatch" ? unassignedCount : 0;
+                                    const subBadge = !useServerTrial && sub.key === "dispatch" ? unassignedCount : 0;
 
                                     return (
                                       <button
@@ -711,7 +747,13 @@ export default function SuperadminDashboard() {
         {/* ── Main Content ── */}
         <main className="flex-1 min-w-0 min-h-0 overflow-y-auto">
           <div className="p-3.5 sm:p-5">
-            {activeNav === "overview" && <OverviewSection requests={requests} />}
+            {useServerTrial && !MYSQL_TABS.has(activeNav) ? (
+              <Card className="space-y-2 p-5">
+                <h2 className="text-xl font-bold">{NAV_ITEMS.find((item) => item.key === activeNav)?.label}</h2>
+                <p className="text-muted-foreground">เมนูนี้รอเชื่อมข้อมูล MySQL</p>
+              </Card>
+            ) : <>
+            {activeNav === "overview" && (useServerTrial ? <MysqlOverview /> : <OverviewSection requests={requests} />)}
             {activeNav === "users" && <SuperadminUserManagement embedded />}
             {activeNav === "work-requests" && <WorkOrderManagementUnified embedded />}
             {activeNav === "dispatch" && (
@@ -728,6 +770,7 @@ export default function SuperadminDashboard() {
             {activeNav === "trial-keys" && <TrialKeysSection />}
             {activeNav === "settings" && <SettingsSection />}
             {activeNav === "audit-log" && <AuditLogSection />}
+            </>}
           </div>
         </main>
       </div>

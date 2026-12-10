@@ -2,8 +2,9 @@ import { inventoryTransaction, readInventory, saveInventory, type Inventory } fr
 import { toast } from "sonner";
 import { TablePagination, useTablePagination } from "@/components/TablePagination";
 import { AppNavbar } from "@/components/AppNavbar";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { trialApi, useServerTrial } from "@/lib/trialApi";
 import {
   Package,
   ArrowDownToLine,
@@ -46,6 +47,7 @@ import {
   SparePartExtended,
   SparePartTransaction,
   SparePartCategory,
+  type SparePart,
   timeAgo,
 } from "@/lib/mockData";
 import { KpiCard, KpiIcon } from "@/components/KpiCard";
@@ -71,7 +73,7 @@ function StockBadge({ status }: { status: "out" | "low" | "ok" }) {
   );
 }
 
-function TxTypeBadge({ type }: { type: SparePartTransaction["type"] }) {
+function TxTypeBadge({ type, source }: Pick<SparePartTransaction, "type" | "source">) {
   if (type === "issue") return (
     <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-700 px-2 py-0.5 text-xs font-semibold">
       <ArrowUpFromLine className="h-3 w-3" /> เบิก
@@ -79,7 +81,7 @@ function TxTypeBadge({ type }: { type: SparePartTransaction["type"] }) {
   );
   if (type === "receive") return (
     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-xs font-semibold">
-      <ArrowDownToLine className="h-3 w-3" /> รับเข้า
+      <ArrowDownToLine className="h-3 w-3" /> {source === "assessment" ? "คืน" : "รับเข้า"}
     </span>
   );
   return (
@@ -93,15 +95,29 @@ interface IssueReceiveModalProps {
   part: SparePartExtended;
   mode: "issue" | "receive";
   onClose: () => void;
-  onConfirm: (qty: number, note: string, reqId: string) => void;
+  onConfirm: (qty: number, note: string, reqId: string, idempotencyKey?: string) => void;
+  saving?: boolean;
+  error?: string;
 }
 
-function IssueReceiveModal({ part, mode, onClose, onConfirm }: IssueReceiveModalProps) {
+function IssueReceiveModal({ part, mode, onClose, onConfirm, saving = false, error = "" }: IssueReceiveModalProps) {
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState("");
   const [reqId, setReqId] = useState("");
   const isIssue = mode === "issue";
   const maxQty = isIssue ? part.stock : 999;
+  const attempt = useRef<{ fingerprint: string; key: string }>();
+  const confirm = () => {
+    if (!useServerTrial) {
+      onConfirm(qty, note, reqId);
+      return;
+    }
+    const fingerprint = JSON.stringify([qty, note.trim(), reqId.trim()]);
+    if (attempt.current?.fingerprint !== fingerprint) {
+      attempt.current = { fingerprint, key: crypto.randomUUID() };
+    }
+    onConfirm(qty, note, reqId, attempt.current.key);
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -130,6 +146,7 @@ function IssueReceiveModal({ part, mode, onClose, onConfirm }: IssueReceiveModal
               <button className="h-9 w-9 rounded-md border bg-muted hover:bg-muted/80 font-bold transition-colors" onClick={() => setQty((v) => Math.max(1, v - 1))}>−</button>
               <input
                 type="number" min={1} max={maxQty} value={qty}
+                aria-label="จำนวนอะไหล่"
                 onChange={(e) => setQty(Math.max(1, Math.min(maxQty, parseInt(e.target.value) || 1)))}
                 className="flex-1 rounded-md border bg-background px-3 py-2 text-center font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary"
               />
@@ -140,12 +157,13 @@ function IssueReceiveModal({ part, mode, onClose, onConfirm }: IssueReceiveModal
           {isIssue && (
             <div>
               <label className="text-xs font-semibold text-muted-foreground mb-1.5 block uppercase tracking-wider">รหัสใบแจ้งซ่อม (ถ้ามี)</label>
-              <Input placeholder="เช่น REQ-20260422-001" value={reqId} onChange={(e) => setReqId(e.target.value)} />
+              <Input placeholder="เช่น REQ-20260422-001" value={reqId} maxLength={64}
+                onChange={(e) => setReqId(e.target.value)} />
             </div>
           )}
           <div>
             <label className="text-xs font-semibold text-muted-foreground mb-1.5 block uppercase tracking-wider">หมายเหตุ</label>
-            <textarea rows={2} placeholder={isIssue ? "ระบุงานที่ใช้อะไหล่..." : "ระบุแหล่งที่มา / PO..."} value={note} onChange={(e) => setNote(e.target.value)}
+            <textarea rows={2} maxLength={500} placeholder={isIssue ? "ระบุงานที่ใช้อะไหล่..." : "ระบุแหล่งที่มา / PO..."} value={note} onChange={(e) => setNote(e.target.value)}
               className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary resize-none" />
           </div>
           <div className={cn("rounded-lg border p-3 text-sm", isIssue ? "border-rose-200 bg-rose-50" : "border-emerald-200 bg-emerald-50")}>
@@ -156,12 +174,13 @@ function IssueReceiveModal({ part, mode, onClose, onConfirm }: IssueReceiveModal
               </span>
             </div>
           </div>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex gap-3 pt-2">
-            <Button variant="outline" className="flex-1" onClick={onClose}>ยกเลิก</Button>
+            <Button variant="outline" className="flex-1" disabled={saving} onClick={onClose}>ยกเลิก</Button>
             <Button
               className={cn("flex-1", isIssue ? "bg-rose-500 hover:bg-rose-600 text-white" : "bg-emerald-500 hover:bg-emerald-600 text-white")}
-              disabled={isIssue && qty > part.stock}
-              onClick={() => onConfirm(qty, note, reqId)}
+              disabled={saving || (isIssue && qty > part.stock)}
+              onClick={confirm}
             >
               {isIssue ? "ยืนยันการเบิก" : "ยืนยันรับเข้า"}
             </Button>
@@ -664,19 +683,67 @@ interface SparePartsProps {
 
 export default function SpareParts({ embedded = false, onBack }: SparePartsProps = {}) {
   const navigate = useNavigate();
-  const [inventory, setInventory] = useState(readInventory);
+  const [inventory, setInventory] = useState<Inventory>(() => useServerTrial ? { parts: [], transactions: [] } : readInventory());
+  const [error, setError] = useState("");
+  const [manualMovements, setManualMovements] = useState(false);
+  const canMoveStock = !useServerTrial || manualMovements;
+  const [loading, setLoading] = useState(useServerTrial);
+  const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
+  const [revision, setRevision] = useState(0);
   const { parts, transactions } = inventory;
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState<SparePartCategory | "all">("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "out" | "low" | "ok">("all");
   const [modal, setModal] = useState<{ part: SparePartExtended; mode: "issue" | "receive" } | null>(null);
+  const [savingMovement, setSavingMovement] = useState(false);
+  const [movementError, setMovementError] = useState("");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"stock" | "history">("stock");
 
+  useEffect(() => {
+    if (!useServerTrial) return;
+    const refresh = () => setRevision((version) => version + 1);
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, []);
+
+  useEffect(() => {
+    if (!useServerTrial) return;
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    trialApi<{ parts: SparePart[]; transactions: SparePartTransaction[]; manual_movements?: boolean }>(
+      "spare-parts", { signal: controller.signal },
+    )
+      .then(({ parts, transactions, manual_movements }) => {
+        if (controller.signal.aborted) return;
+        setInventory({
+          parts: parts.map((part) => ({
+            ...part, category: "other", min_stock: null, max_stock: null, location: "",
+            unit_price: null, supplier: "", last_updated: "", compatible_assets: [],
+          })),
+          transactions,
+        });
+        setManualMovements(manual_movements === true);
+        setRefreshedAt(new Date());
+      })
+      .catch((cause: Error) => {
+        if (controller.signal.aborted) return;
+        setInventory({ parts: [], transactions: [] });
+        setManualMovements(false);
+        setRefreshedAt(null);
+        setError(cause.message);
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [revision]);
+
   const handleBack = () => {
     if (onBack) {
       onBack();
+    } else if (useServerTrial) {
+      navigate("/work-orders");
     } else if (window.history.length > 1) {
       navigate(-1);
     } else {
@@ -713,8 +780,31 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
     return true;
   }
 
-  const handleConfirm = (qty: number, note: string, reqId: string) => {
-    if (!modal) return;
+  const closeMovement = () => {
+    if (savingMovement) return;
+    setMovementError("");
+    setModal(null);
+  };
+
+  const handleConfirm = async (qty: number, note: string, reqId: string, idempotencyKey?: string) => {
+    if (!canMoveStock || !modal || savingMovement) return;
+    if (useServerTrial) {
+      setSavingMovement(true);
+      setMovementError("");
+      try {
+        await trialApi("spare-parts/movement", {
+          body: { part_id: modal.part.part_id, type: modal.mode, quantity: qty,
+            note: note.trim(), request_id: reqId.trim(), idempotency_key: idempotencyKey },
+        });
+        setModal(null);
+        setRevision((revision) => revision + 1);
+      } catch (cause) {
+        setMovementError((cause as Error).message);
+      } finally {
+        setSavingMovement(false);
+      }
+      return;
+    }
     const current = readInventory();
     const part = current.parts.find((item) => item.part_id === modal.part.part_id);
     const { mode } = modal;
@@ -733,6 +823,7 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
   };
 
   const handleCreatePart = (newPart: SparePartExtended, initialStock: number) => {
+    if (useServerTrial) return;
     const current = readInventory();
     if (current.parts.some((part) => part.part_id.toLowerCase() === newPart.part_id.toLowerCase())) {
       toast.error("กรุณาระบุรหัสอะไหล่ที่ไม่ซ้ำ");
@@ -769,6 +860,10 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
         )}
 
         {/* KPI Cards */}
+        {useServerTrial && (
+          <p className="text-sm text-muted-foreground">ยอดคงเหลือและประวัติจากหน้าคลังและใบประเมินขององค์กร</p>
+        )}
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
           {[
             { label: "รายการทั้งหมด", value: kpi.total, icon: <Package className="h-4 w-4 text-primary" />, accent: "hsl(var(--primary))", border: "border-l-primary" },
@@ -776,7 +871,7 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
             { label: "หมดสต็อก", value: kpi.out, icon: <AlertTriangle className="h-4 w-4 text-red-500" />, accent: "#ef4444", border: "border-l-red-500" },
             { label: "ใกล้หมด", value: kpi.low, icon: <TrendingDown className="h-4 w-4 text-amber-500" />, accent: "#f59e0b", border: "border-l-amber-400" },
             { label: "มูลค่ารวม", value: formatStockPrice(kpi.totalValue), icon: <CheckCircle2 className="h-4 w-4 text-emerald-500" />, accent: "#10b981", border: "border-l-emerald-500" },
-          ].map((k) => (
+          ].filter((k) => !useServerTrial || ["รายการทั้งหมด", "หมดสต็อก"].includes(k.label)).map((k) => (
             <KpiCard key={k.label} label={k.label} value={k.value} accentClass={k.border} visual={<KpiIcon className="bg-muted text-muted-foreground">{k.icon}</KpiIcon>} />
           ))}
         </div>
@@ -799,6 +894,11 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
           </div>
 
           <div className="flex gap-2 flex-wrap self-start sm:self-auto w-full sm:w-auto">
+            {useServerTrial ? (
+              <Button type="button" variant="outline" onClick={() => setRevision((value) => value + 1)} disabled={loading}>
+                <RefreshCw className="mr-1.5 h-4 w-4" /> {loading ? "กำลังโหลดยอด" : "อัปเดตยอด"}
+              </Button>
+            ) : <>
             <Button
               variant="outline"
               onClick={() => navigate("/admin/spare-requests")}
@@ -815,6 +915,7 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
               <Plus className="h-4 w-4" />
               <span>สร้างรายการอะไหล่ใหม่</span>
             </Button>
+            </>}
           </div>
         </div>
 
@@ -826,7 +927,7 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input placeholder="ค้นหาชื่อ หรือรหัสอะไหล่..." className="pl-9 h-10 sm:h-9 text-xs sm:text-sm" value={search} onChange={(e) => setSearch(e.target.value)} />
               </div>
-              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+              {!useServerTrial && <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                 <Filter className="h-4 w-4 text-muted-foreground shrink-0" />
                 <button onClick={() => setCatFilter("all")} className={cn("rounded-full px-3.5 py-1.5 text-xs font-medium border transition-colors min-h-[32px] flex items-center", catFilter === "all" ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted")}>ทั้งหมด</button>
                 {categories.map((c) => (
@@ -834,7 +935,7 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
                     {SPARE_PART_CATEGORY_LABEL[c]}
                   </button>
                 ))}
-              </div>
+              </div>}
               <div className="flex items-center gap-1.5 flex-wrap">
                 {(["all", "ok", "low", "out"] as const).map((s) => {
                   const labels = { all: "ทุกสถานะ", ok: "🟢 ปกติ", low: "🟡 ใกล้หมด", out: "🔴 หมด" };
@@ -854,10 +955,11 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
                 <Card className="p-8 text-center text-muted-foreground rounded-2xl">
                   <Package className="h-10 w-10 mx-auto mb-2 opacity-35 text-primary" />
                   <p className="font-semibold text-sm text-foreground">ไม่พบรายการอะไหล่</p>
+                  {!useServerTrial && <>
                   <p className="text-xs text-muted-foreground mt-0.5 mb-3">ลองเปลี่ยนคำค้นหา หรือลงทะเบียนอะไหล่ใหม่เข้าระบบ</p>
                   <Button size="sm" variant="outline" onClick={() => setIsCreateModalOpen(true)} className="gap-1.5">
                     <Plus className="h-3.5 w-3.5" /> เพิ่มอะไหล่ใหม่
-                  </Button>
+                  </Button></>}
                 </Card>
               ) : (
                 pagination.rows.map((p) => {
@@ -919,7 +1021,7 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
                       </div>
 
                       {/* Price & Touch-Friendly Actions */}
-                      <div className="flex items-center justify-between gap-3 pt-1 border-t border-border/40">
+                      {canMoveStock && <div className="flex items-center justify-between gap-3 pt-1 border-t border-border/40">
                         <div className="text-xs">
                           <span className="text-muted-foreground">ราคา: </span>
                           <span className="font-mono font-bold text-sm text-foreground">{formatStockPrice(p.unit_price)}</span>
@@ -940,7 +1042,7 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
                             <ArrowDownToLine className="h-4 w-4" /> รับเข้าสต็อก
                           </button>
                         </div>
-                      </div>
+                      </div>}
                     </Card>
                   );
                 })
@@ -960,19 +1062,20 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
                       <th className="px-4 py-3 text-left font-medium hidden md:table-cell">ตำแหน่ง</th>
                       <th className="px-4 py-3 text-left font-medium hidden lg:table-cell">ราคา/หน่วย</th>
                       <th className="px-4 py-3 text-left font-medium">สถานะ</th>
-                      <th className="px-4 py-3 text-right font-medium">จัดการ</th>
+                      {canMoveStock && <th className="px-4 py-3 text-right font-medium">จัดการ</th>}
                     </tr>
                   </thead>
                   <tbody>
                     {filtered.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">
+                        <td colSpan={canMoveStock ? 7 : 6} className="px-4 py-12 text-center text-muted-foreground">
                           <Package className="h-8 w-8 mx-auto mb-2 opacity-35" />
                           <p className="font-semibold text-sm text-foreground">ไม่พบรายการอะไหล่</p>
+                          {!useServerTrial && <>
                           <p className="text-xs text-muted-foreground mt-0.5 mb-3">ลองเปลี่ยนคำค้นหา หรือลงทะเบียนอะไหล่ใหม่เข้าระบบ</p>
                           <Button size="sm" variant="outline" onClick={() => setIsCreateModalOpen(true)} className="gap-1.5">
                             <Plus className="h-3.5 w-3.5" /> เพิ่มอะไหล่ใหม่
-                          </Button>
+                          </Button></>}
                         </td>
                       </tr>
                     ) : (
@@ -1007,7 +1110,7 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
                             <td className="px-4 py-3 hidden md:table-cell text-muted-foreground text-xs">{p.location}</td>
                             <td className="px-4 py-3 hidden lg:table-cell text-xs font-mono">{formatStockPrice(p.unit_price)}</td>
                             <td className="px-4 py-3"><StockBadge status={s} /></td>
-                            <td className="px-4 py-3 text-right">
+                            {canMoveStock && <td className="px-4 py-3 text-right">
                               <div className="flex items-center justify-end gap-1.5">
                                 <button
                                   onClick={() => setModal({ part: p, mode: "issue" })}
@@ -1023,7 +1126,7 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
                                   <ArrowDownToLine className="h-3.5 w-3.5" /> รับ
                                 </button>
                               </div>
-                            </td>
+                            </td>}
                           </tr>
                         );
                       })
@@ -1034,7 +1137,9 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
               </div>
               <div className="px-4 py-2 border-t bg-muted/30 text-xs text-muted-foreground flex justify-between">
                 <span>แสดง {filtered.length} จาก {parts.length} รายการ</span>
-                <span>อัปเดตล่าสุด: {new Date().toLocaleDateString("th-TH")}</span>
+                {useServerTrial
+                  ? refreshedAt && <span>โหลดข้อมูลล่าสุด {refreshedAt.toLocaleTimeString("th-TH")}</span>
+                  : <span>อัปเดตล่าสุด: {new Date().toLocaleDateString("th-TH")}</span>}
               </div>
             </Card>
           </div>
@@ -1058,7 +1163,7 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <TxTypeBadge type={tx.type} />
+                        <TxTypeBadge type={tx.type} source={tx.source} />
                         <p className="font-medium text-sm">{tx.part_name}</p>
                         <span className="font-bold tabular-nums text-sm">×{tx.quantity}</span>
                       </div>
@@ -1079,10 +1184,11 @@ export default function SpareParts({ embedded = false, onBack }: SparePartsProps
         )}
 
       {modal && (
-        <IssueReceiveModal part={modal.part} mode={modal.mode} onClose={() => setModal(null)} onConfirm={handleConfirm} />
+        <IssueReceiveModal part={modal.part} mode={modal.mode} onClose={closeMovement} onConfirm={handleConfirm}
+          saving={savingMovement} error={movementError} />
       )}
 
-      {isCreateModalOpen && (
+      {!useServerTrial && isCreateModalOpen && (
         <CreateSparePartModal
           existingParts={parts}
           onClose={() => setIsCreateModalOpen(false)}

@@ -1,5 +1,6 @@
 import { Building2 } from "lucide-react";
 import { StaffLoginForm } from "@/components/auth/LoginForms";
+import { useServerTrial } from "@/lib/trialApi";
 
 const Login = () => {
   return (
@@ -31,8 +32,10 @@ const Login = () => {
                 <Building2 aria-hidden="true" className="h-5 w-5" />
               </span>
               <div>
-                <h2 className="text-lg font-bold leading-tight">เข้าสู่ระบบพนักงาน</h2>
-                <p className="text-sm text-muted-foreground">ใช้อีเมลและรหัสผ่านขององค์กร</p>
+                <h2 className="text-lg font-bold leading-tight">{useServerTrial ? "เข้าสู่ระบบ Superadmin" : "เข้าสู่ระบบพนักงาน"}</h2>
+                <p className="text-sm text-muted-foreground">
+                  {useServerTrial ? "ใช้ superadmin@fixflow.demo และโทเคนผู้ดูแลในช่องรหัสผ่าน" : "ใช้อีเมลและรหัสผ่านขององค์กร"}
+                </p>
               </div>
             </header>
             <StaffLoginForm />

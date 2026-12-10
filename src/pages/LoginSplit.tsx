@@ -1,6 +1,9 @@
 import { HardHat, ShieldCheck } from "lucide-react";
 import { ROLE_CARDS } from "@/lib/roleCards";
 import { TrialLoginForm } from "@/components/auth/LoginForms";
+import { ServerTrialLoginForm } from "@/components/auth/ServerTrialLoginForm";
+import { Link } from "react-router-dom";
+import { useServerTrial } from "@/lib/trialApi";
 
 const LoginSplit = () => {
   return (
@@ -25,6 +28,14 @@ const LoginSplit = () => {
             ดึงงาน.<br />ซ่อมเสร็จ.<br />
             <span className="text-brand">ไลน์เดิน.</span>
           </p>
+          {useServerTrial ? (
+            <>
+              <span aria-hidden="true" className="mt-6 h-1 w-12 rounded-full bg-brand" />
+              <p className="mt-6 text-base leading-relaxed text-primary-foreground/80">
+                สร้างใบแจ้งซ่อม มอบหมายงาน และกลับมาทำต่อจากอีกเครื่องได้
+              </p>
+            </>
+          ) : <>
           <span aria-hidden="true" className="mt-6 h-1 w-12 rounded-full bg-brand" />
           <p className="mt-6 text-base leading-relaxed text-primary-foreground/80">
             กระดานงานแบบ Kanban ให้ช่างหน้างานรับงานเองได้ทันที
@@ -46,6 +57,7 @@ const LoginSplit = () => {
               ))}
             </div>
           </div>
+          </>}
         </div>
 
         <p className="relative text-center text-xs text-primary-foreground/70">Design By Webpark</p>
@@ -68,7 +80,12 @@ const LoginSplit = () => {
             </p>
           </header>
 
-          <TrialLoginForm />
+          {useServerTrial ? (
+            <>
+              <ServerTrialLoginForm />
+              <Link to="/admin" className="block text-sm text-primary underline">เข้าสู่ระบบ Superadmin</Link>
+            </>
+          ) : <TrialLoginForm />}
 
           <p className="text-center text-xs text-muted-foreground lg:hidden">Design By Webpark</p>
         </div>

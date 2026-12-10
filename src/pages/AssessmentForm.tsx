@@ -1,18 +1,21 @@
 import { AppNavbar } from "@/components/AppNavbar";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   MOCK_SPARE_PARTS,
   type AssessmentReport,
   type RequestAttachment,
   type RequestDetails,
+  type SparePart,
   STATUS_LABEL,
   type Status,
   type StatusTimelineEvent,
+  type WorkRequest,
   timeAgo,
 } from "@/lib/mockData";
 import { requestStore, useRequest } from "@/lib/requestStore";
 import { ensureWritable } from "@/lib/trialStore";
+import { toWorkRequest, trialApi, useServerTrial, type ServerOrder } from "@/lib/trialApi";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -75,6 +78,16 @@ interface PartLine {
   quantity: number;
 }
 
+type AssessmentAssets = {
+  available_parts: SparePart[];
+  issued_parts: PartLine[];
+  photos: RequestAttachment[];
+};
+
+const maxTrialPhotos = 4;
+const maxTrialPhotoBytes = 1_048_576;
+const trialPhotoTypes = ["image/jpeg", "image/png", "image/webp"];
+
 type PriorityLevel = AssessmentReport["priority_level"];
 type WorkStatus = AssessmentReport["work_status"];
 type ImpactLevel = AssessmentReport["impact_while_waiting"];
@@ -136,48 +149,81 @@ const toDataUrl = (file: File) =>
 const AssessmentForm = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const request = useRequest(id);
+  const demoRequest = useRequest(id);
+  const [serverRequest, setServerRequest] = useState<WorkRequest | null>(null);
+  const [assets, setAssets] = useState<AssessmentAssets | null>(null);
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    if (!useServerTrial || !id) return;
+    const controller = new AbortController();
+    setServerRequest(null);
+    setLoadError("");
+    const search = new URLSearchParams({ request_id: id });
+    trialApi<AssessmentAssets & { work_order: ServerOrder; status_timeline: StatusTimelineEvent[] }>(
+      `work-order/assessment?${search}`, { signal: controller.signal },
+    ).then(({ work_order, status_timeline, available_parts, issued_parts, photos }) => {
+      if (controller.signal.aborted) return;
+      if (![available_parts, issued_parts, photos].every(Array.isArray)) {
+        throw new Error("กรุณารัน migration 004 และรีสตาร์ต Node.js เพื่อใช้รูปประเมินและรายการเบิกอะไหล่");
+      }
+      setAssets({ available_parts, issued_parts, photos });
+      setServerRequest({ ...toWorkRequest(work_order), status_timeline });
+    }).catch((cause: Error) => {
+      if (!controller.signal.aborted) setLoadError(cause.message);
+    });
+    return () => controller.abort();
+  }, [id]);
+
+  const request = useServerTrial ? (serverRequest?.request_id === id ? serverRequest : null) : demoRequest;
 
   if (!request) {
     return (
       <div className="min-h-screen grid place-items-center bg-background">
         <Card className="p-6 text-center space-y-3">
-          <div className="font-semibold">ไม่พบรายการแจ้งซ่อม</div>
+          <div className="font-semibold">
+            {useServerTrial ? loadError || "กำลังโหลดใบแจ้งซ่อม" : "ไม่พบรายการแจ้งซ่อม"}
+          </div>
           <Button onClick={() => navigate("/board")}>กลับไปที่กระดานงาน</Button>
         </Card>
       </div>
     );
   }
 
-  return <AssessmentEditor key={request.request_id} request={request} />;
+  return <AssessmentEditor key={request.request_id} request={request} assets={assets} />;
 };
 
-function AssessmentEditor({ request }: { request: import("@/lib/mockData").WorkRequest }) {
+function AssessmentEditor({ request, assets }: { request: WorkRequest; assets: AssessmentAssets | null }) {
   const navigate = useNavigate();
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const saved = useServerTrial ? request.assessment_report : undefined;
+  const catalog = assets?.available_parts ?? MOCK_SPARE_PARTS;
 
   const [visitDate, setVisitDate] = useState(
-    request.request_details?.access_required
+    saved?.visit_date ?? (request.request_details?.access_required
       ? request.request_details.reported_date_from_qr
-      : today,
+      : today),
   );
-  const [priorityLevel, setPriorityLevel] = useState<PriorityLevel>("warm");
-  const [workStatus, setWorkStatus] = useState<WorkStatus>("repairable");
-  const [repairStartDate, setRepairStartDate] = useState(today);
+  const [priorityLevel, setPriorityLevel] = useState<PriorityLevel>(saved?.priority_level ?? "warm");
+  const [workStatus, setWorkStatus] = useState<WorkStatus>(saved?.work_status ?? "repairable");
+  const [repairStartDate, setRepairStartDate] = useState(saved?.repair_date_range.start ?? today);
   const [repairEndDate, setRepairEndDate] = useState(
-    new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+    saved?.repair_date_range.end ?? new Date(Date.now() + 86400000).toISOString().slice(0, 10),
   );
-  const [impact, setImpact] = useState<ImpactLevel>("no-impact");
-  const [machineState, setMachineState] = useState<MachineState>("temporary-operable");
-  const [resultText, setResultText] = useState("");
-  const [temporaryMeasure, setTemporaryMeasure] = useState("");
-  const [communicationLog, setCommunicationLog] = useState("");
-  const [internalNote, setInternalNote] = useState("");
-  const [parts, setParts] = useState<PartLine[]>([]);
-  const [cost, setCost] = useState<number>(0);
-  const [manHour, setManHour] = useState<number>(2);
+  const [impact, setImpact] = useState<ImpactLevel>(saved?.impact_while_waiting ?? "no-impact");
+  const [machineState, setMachineState] = useState<MachineState>(saved?.machine_status_while_waiting ?? "temporary-operable");
+  const [resultText, setResultText] = useState(saved?.result_text ?? "");
+  const [temporaryMeasure, setTemporaryMeasure] = useState(saved?.temp_measure ?? "");
+  const [communicationLog, setCommunicationLog] = useState(saved?.communication_log ?? "");
+  const [internalNote, setInternalNote] = useState(saved?.internal_note ?? "");
+  const [parts, setParts] = useState<PartLine[]>(assets?.issued_parts ?? []);
+  const [cost, setCost] = useState<number>(saved?.estimated_cost ?? 0);
+  const [manHour, setManHour] = useState<number>(saved?.labor_hours ?? 2);
   const [status, setStatus] = useState<Status>("doing");
-  const [assessmentPhotos, setAssessmentPhotos] = useState<RequestAttachment[]>([]);
+  const [assessmentPhotos, setAssessmentPhotos] = useState<RequestAttachment[]>(assets?.photos ?? []);
+  const [loadingPhotos, setLoadingPhotos] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const assessmentStatus: Status = workStatus === "waiting-parts" ? "waiting" : "doing";
 
   const timeline = useMemo(
     () => [...request.status_timeline].sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()),
@@ -187,26 +233,40 @@ function AssessmentEditor({ request }: { request: import("@/lib/mockData").WorkR
   const details: RequestDetails | undefined = request.request_details;
 
   const handlePhotoPick = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const nextFiles = Array.from(files).slice(0, 10 - assessmentPhotos.length);
-    const mapped = await Promise.all(
-      nextFiles.map(async (file) => ({
-        attachment_id: `assess-${Math.random().toString(36).slice(2, 10)}`,
-        name: file.name,
-        url: await toDataUrl(file),
-        mime_type: file.type,
-        uploaded_at: new Date().toISOString(),
-        uploaded_by: TECHNICIAN_NAME,
-      })),
-    );
-    setAssessmentPhotos((prev) => [...prev, ...mapped].slice(0, 10));
+    if (!files?.length || loadingPhotos || saving) return;
+    const limit = useServerTrial ? maxTrialPhotos : 10;
+    const remaining = limit - assessmentPhotos.length;
+    const selected = Array.from(files);
+    if (useServerTrial && (selected.length > remaining
+      || selected.some((file) => file.size > maxTrialPhotoBytes || !trialPhotoTypes.includes(file.type)))) {
+      toast.error("เลือกรูป JPG, PNG หรือ WebP ได้สูงสุด 4 รูป รูปละไม่เกิน 1 MB");
+      return;
+    }
+    setLoadingPhotos(true);
+    try {
+      const mapped = await Promise.all(
+        selected.slice(0, remaining).map(async (file) => ({
+          attachment_id: useServerTrial ? crypto.randomUUID().replace(/-/g, "") : `assess-${Math.random().toString(36).slice(2, 10)}`,
+          name: file.name,
+          url: await toDataUrl(file),
+          mime_type: file.type,
+          uploaded_at: new Date().toISOString(),
+          uploaded_by: TECHNICIAN_NAME,
+        })),
+      );
+      setAssessmentPhotos((prev) => [...prev, ...mapped].slice(0, limit));
+    } catch {
+      toast.error("เปิดไฟล์รูปไม่สำเร็จ");
+    } finally {
+      setLoadingPhotos(false);
+    }
   };
 
   const removeAssessmentPhoto = (attachmentId: string) =>
     setAssessmentPhotos((prev) => prev.filter((item) => item.attachment_id !== attachmentId));
 
   const addPart = (partId: string) => {
-    const sp = MOCK_SPARE_PARTS.find((p) => p.part_id === partId);
+    const sp = catalog.find((p) => p.part_id === partId);
     if (!sp) return;
     if (parts.some((p) => p.part_id === partId)) {
       toast.info("รายการนี้มีอยู่แล้ว");
@@ -232,10 +292,11 @@ function AssessmentEditor({ request }: { request: import("@/lib/mockData").WorkR
     toast.success(`อัปเดตสถานะเป็น ${STATUS_LABEL[nextStatus]}`);
   };
 
-  const handleSave = () => {
-    if (!ensureWritable()) return;
+  const handleSave = async () => {
+    if (saving || loadingPhotos || (!useServerTrial && !ensureWritable())) return;
     if (!resultText.trim()) {
-      toast.error("กรุณากรอกผลการประเมินหน้างาน");
+      if (useServerTrial) setSaveError("กรุณากรอกผลการประเมินหน้างาน");
+      else toast.error("กรุณากรอกผลการประเมินหน้างาน");
       return;
     }
 
@@ -253,8 +314,33 @@ function AssessmentEditor({ request }: { request: import("@/lib/mockData").WorkR
       assessment_attachments: assessmentPhotos,
     };
 
+    if (useServerTrial) {
+      setSaveError("");
+      setSaving(true);
+      try {
+        await trialApi("work-order/assessment/save", {
+          body: {
+            request_id: request.request_id,
+            report: { ...report, estimated_cost: cost, labor_hours: manHour, assessment_attachments: [] },
+            parts: parts.map(({ part_id, quantity }) => ({ part_id, quantity })),
+            photos: assessmentPhotos.map((photo) => ({
+              id: photo.attachment_id,
+              ...(photo.url.startsWith("data:") && { name: photo.name, data_url: photo.url }),
+            })),
+          },
+        });
+        toast.success("บันทึกข้อมูลการประเมินเรียบร้อย");
+        navigate("/board");
+      } catch (cause) {
+        setSaveError((cause as Error).message);
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     requestStore.setAssessmentReport(request.request_id, report);
-    requestStore.setStatus(request.request_id, workStatus === "waiting-parts" ? "waiting" : "doing", "TECH001", {
+    requestStore.setStatus(request.request_id, assessmentStatus, "TECH001", {
       actorName: TECHNICIAN_NAME,
       note: "บันทึกผลการประเมินหน้างาน",
       notifyRequester: true,
@@ -419,7 +505,7 @@ function AssessmentEditor({ request }: { request: import("@/lib/mockData").WorkR
                 />
               </SectionAccordion>
               <SectionAccordion value="parts" icon={<Package className="h-4 w-4" />} title="เบิกอะไหล่">
-                <PartsFields parts={parts} addPart={addPart} updateQty={updateQty} removePart={removePart} />
+                <PartsFields catalog={catalog} parts={parts} addPart={addPart} updateQty={updateQty} removePart={removePart} />
               </SectionAccordion>
               <SectionAccordion value="status" icon={<Save className="h-4 w-4" />} title="ต้นทุน / การสื่อสาร / หมายเหตุ">
                 <CommunicationFields
@@ -441,7 +527,7 @@ function AssessmentEditor({ request }: { request: import("@/lib/mockData").WorkR
                   photos={assessmentPhotos}
                   handlePhotoPick={handlePhotoPick}
                   removeAssessmentPhoto={removeAssessmentPhoto}
-                  fileInputRef={fileInputRef}
+                  disabled={saving || loadingPhotos}
                 />
               </SectionAccordion>
             </Accordion>
@@ -477,7 +563,7 @@ function AssessmentEditor({ request }: { request: import("@/lib/mockData").WorkR
               />
             </SectionCard>
             <SectionCard icon={<Package className="h-5 w-5" />} title="เบิกอะไหล่">
-              <PartsFields parts={parts} addPart={addPart} updateQty={updateQty} removePart={removePart} />
+              <PartsFields catalog={catalog} parts={parts} addPart={addPart} updateQty={updateQty} removePart={removePart} />
             </SectionCard>
             <SectionCard icon={<Save className="h-5 w-5" />} title="ต้นทุน / การสื่อสาร / หมายเหตุ">
               <CommunicationFields
@@ -499,7 +585,7 @@ function AssessmentEditor({ request }: { request: import("@/lib/mockData").WorkR
                 photos={assessmentPhotos}
                 handlePhotoPick={handlePhotoPick}
                 removeAssessmentPhoto={removeAssessmentPhoto}
-                fileInputRef={fileInputRef}
+                disabled={saving || loadingPhotos}
               />
             </SectionCard>
           </div>
@@ -508,9 +594,11 @@ function AssessmentEditor({ request }: { request: import("@/lib/mockData").WorkR
 
       <div className="fixed bottom-0 inset-x-0 bg-card/95 backdrop-blur border-t border-border shadow-elevated z-30">
         <div className="container py-3 flex flex-wrap items-center gap-3">
+          {saveError && <p role="alert" className="w-full text-sm text-destructive">{saveError}</p>}
           <div className="flex-1 hidden sm:block text-sm text-muted-foreground">
-            บันทึกพร้อมสถานะงาน <strong className="text-foreground">{STATUS_LABEL[status]}</strong>
+            บันทึกพร้อมสถานะงาน <strong className="text-foreground">{STATUS_LABEL[useServerTrial ? assessmentStatus : status]}</strong>
           </div>
+          {!useServerTrial && <>
           <Button variant="outline" className="hidden md:inline-flex" onClick={() => applyStatusAction("assess", "ประเมินงาน") }>
             ประเมินงาน
           </Button>
@@ -520,10 +608,11 @@ function AssessmentEditor({ request }: { request: import("@/lib/mockData").WorkR
           <Button variant="outline" className="hidden md:inline-flex" onClick={() => applyStatusAction("done", "ปิดงาน")}>
             ปิดงาน
           </Button>
+          </>}
           <Button variant="outline" onClick={() => navigate("/board")} className="flex-1 sm:flex-initial">
             ยกเลิก
           </Button>
-          <Button variant="industrial" size="lg" onClick={handleSave} className="flex-1 sm:flex-initial">
+          <Button variant="industrial" size="lg" onClick={handleSave} disabled={saving || loadingPhotos} className="flex-1 sm:flex-initial">
             <Save className="h-4 w-4 mr-1" /> บันทึกผลประเมิน
           </Button>
         </div>
@@ -871,24 +960,29 @@ function AssessmentPhotoPicker({
   photos,
   handlePhotoPick,
   removeAssessmentPhoto,
-  fileInputRef,
+  disabled,
 }: {
   photos: RequestAttachment[];
   handlePhotoPick: (files: FileList | null) => Promise<void>;
   removeAssessmentPhoto: (id: string) => void;
-  fileInputRef: React.RefObject<HTMLInputElement>;
+  disabled: boolean;
 }) {
   const [previewImage, setPreviewImage] = useState<{ url: string; name: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-3 p-3 rounded-md border-2 border-dashed border-border">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Camera className="h-4 w-4" />
-          รูปประกอบการประเมิน (ไม่เกิน 10 รูป)
+          {useServerTrial ? "JPG, PNG หรือ WebP สูงสุด 4 รูป · รูปละไม่เกิน 1 MB" : "รูปประกอบการประเมิน (ไม่เกิน 10 รูป)"}
         </div>
-        <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => void handlePhotoPick(e.target.files)} />
-        <Button type="button" variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
+        <input ref={fileInputRef} type="file" accept={useServerTrial ? trialPhotoTypes.join(",") : "image/*"} multiple
+          aria-label="ไฟล์รูปประเมิน" className="hidden" onChange={(event) => {
+            void handlePhotoPick(event.currentTarget.files);
+            event.currentTarget.value = "";
+          }} />
+        <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => fileInputRef.current?.click()}>
           <Image className="h-4 w-4 mr-1" />
           เลือกรูป
         </Button>
@@ -920,6 +1014,7 @@ function AssessmentPhotoPicker({
               </div>
               <button
                 type="button"
+                disabled={disabled}
                 onClick={(e) => {
                   e.stopPropagation();
                   removeAssessmentPhoto(photo.attachment_id);
@@ -1055,11 +1150,13 @@ function SectionAccordion({
 }
 
 function PartsFields({
+  catalog,
   parts,
   addPart,
   updateQty,
   removePart,
 }: {
+  catalog: SparePart[];
   parts: PartLine[];
   addPart: (id: string) => void;
   updateQty: (id: string, qty: number) => void;
@@ -1068,12 +1165,12 @@ function PartsFields({
   return (
     <>
       <div className="flex gap-2">
-        <Select onValueChange={addPart}>
+        <Select value={useServerTrial ? "" : undefined} onValueChange={addPart}>
           <SelectTrigger className="flex-1">
             <SelectValue placeholder="ค้นหาและเพิ่มอะไหล่..." />
           </SelectTrigger>
           <SelectContent>
-            {MOCK_SPARE_PARTS.map((p) => (
+            {catalog.map((p) => (
               <SelectItem key={p.part_id} value={p.part_id}>
                 <div className="flex items-center justify-between gap-3 w-full">
                   <span>{p.name}</span>
@@ -1085,10 +1182,10 @@ function PartsFields({
             ))}
           </SelectContent>
         </Select>
-        <Button variant="amber" type="button" onClick={() => toast.info("เปิดกล้องเพื่อสแกนบาร์โค้ด (เดโม)")}>
+        {!useServerTrial && <Button variant="amber" type="button" onClick={() => toast.info("เปิดกล้องเพื่อสแกนบาร์โค้ด (เดโม)")}>
           <ScanBarcode className="h-4 w-4 mr-1" />
           สแกน
-        </Button>
+        </Button>}
       </div>
 
       {parts.length === 0 ? (
@@ -1107,11 +1204,12 @@ function PartsFields({
               <Input
                 type="number"
                 min={1}
+                aria-label={`จำนวนเบิก ${p.part_id}`}
                 value={p.quantity}
                 onChange={(e) => updateQty(p.part_id, Math.max(1, +e.target.value))}
                 className="w-20 h-9"
               />
-              <Button variant="ghost" size="icon" onClick={() => removePart(p.part_id)}>
+              <Button variant="ghost" size="icon" aria-label={`ลบรายการอะไหล่ ${p.part_id}`} onClick={() => removePart(p.part_id)}>
                 <Trash2 className="h-4 w-4 text-destructive" />
               </Button>
             </li>
@@ -1119,9 +1217,10 @@ function PartsFields({
         </ul>
       )}
 
+      {useServerTrial ? <p className="text-xs text-muted-foreground">ยอดคงเหลือจะเปลี่ยนเมื่อกดบันทึกผลประเมิน การลดจำนวนหรือลบรายการจะคืนยอดให้คลังองค์กร</p> :
       <Button variant="outline" size="sm" type="button" className="w-full" onClick={() => toast.info("เลือกอะไหล่จาก dropdown ด้านบน")}>
         <Plus className="h-4 w-4 mr-1" /> เพิ่มอะไหล่
-      </Button>
+      </Button>}
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { TABLE_PAGE_SIZE } from "@/lib/tablePageSize";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Ban, ChevronLeft, ChevronRight, Copy, Eraser, Eye, Hourglass, Info, KeyRound, Mail, MoreHorizontal, PauseCircle, Play,
   Plus, RotateCcw, Search, Sparkles, Square, TimerOff, Timer, Trash2,
@@ -23,6 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { KpiCard, KpiIcon } from "@/components/KpiCard";
 import { cn } from "@/lib/utils";
 import { ROLE_LABEL } from "@/lib/demoAccounts";
+import { trialApi, useServerTrial, type TrialOrganization } from "@/lib/trialApi";
 import {
   ISSUE_ERROR_TEXT,
   TRIAL_WEEKDAYS,
@@ -81,7 +82,7 @@ const inviteText = (k: TrialKey) =>
     `รหัสทดลองใช้: ${k.code}`,
     `เข้าใช้ที่: ${window.location.origin}/ (เลือกแท็บ "ทดลองใช้งาน")`,
     `ใช้ได้ ${k.durationDays} วันทำการ นับจากเข้าครั้งแรก`,
-    "(เดโม: ต้องเข้าจากเบราว์เซอร์เดียวกับที่ออกรหัส)",
+    ...(useServerTrial ? [] : ["(เดโม: ต้องเข้าจากเบราว์เซอร์เดียวกับที่ออกรหัส)"]),
   ].join("\n");
 
 const LOG_TEXT: Record<TrialLogEntry["kind"], (e: TrialLogEntry) => string> = {
@@ -98,7 +99,32 @@ type Confirm = { title: string; description: string; action: string; run: () => 
 
 // ── หน้าจัดการรหัสทดลองใช้ ──────────────────────────────────────────────────
 export function TrialKeysSection() {
-  const state = useTrialState();
+  const demo = useTrialState();
+  const [organizations, setOrganizations] = useState<TrialOrganization[]>([]);
+  const [loadError, setLoadError] = useState("");
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!useServerTrial) return;
+    const controller = new AbortController();
+    trialApi<{ organizations: TrialOrganization[] }>("organizations", { signal: controller.signal })
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setOrganizations(result.organizations);
+          setLoadError("");
+        }
+      })
+      .catch((cause: Error) => { if (!controller.signal.aborted) setLoadError(cause.message); });
+    return () => controller.abort();
+  }, [revision]);
+  const state = useMemo(() => {
+    if (!useServerTrial) return demo;
+    const keys: TrialKey[] = organizations.filter((org) => org.has_key).map((org) => ({
+      code: org.id, email: org.email, company: org.name, durationDays: TRIAL_WEEKDAYS,
+      createdAt: org.issued_at ?? "", activatedAt: org.activated_at ?? undefined,
+      expiresAt: org.expires_at ?? undefined, pausedAt: org.paused_at ?? undefined, log: [],
+    }));
+    return { ...demo, keys };
+  }, [demo, organizations]);
   const now = useNow();
   const [createOpen, setCreateOpen] = useState(false);
   const [detailCode, setDetailCode] = useState<string | null>(null);
@@ -180,7 +206,7 @@ export function TrialKeysSection() {
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            ออกรหัสให้ผู้ทดลองตามอีเมล ดูการใช้งาน หยุด ขยายเวลา หรือยกเลิกได้
+            {useServerTrial ? "ออกรหัสให้ผู้ทดลองตามอีเมลและตรวจสอบสถานะ" : "ออกรหัสให้ผู้ทดลองตามอีเมล ดูการใช้งาน หยุด ขยายเวลา หรือยกเลิกได้"}
           </p>
         </div>
         <Button onClick={() => setCreateOpen(true)} className="h-10 sm:h-[38px] shrink-0 self-start sm:self-auto">
@@ -189,7 +215,8 @@ export function TrialKeysSection() {
       </div>
 
       {/* ── โหมดเดโม ── */}
-      <div
+      {loadError && <p role="alert" className="text-sm text-destructive">{loadError}</p>}
+      {!useServerTrial && <div
         role="note"
         aria-label="โหมดเดโม"
         className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900 sm:flex-row sm:items-center sm:p-4"
@@ -236,7 +263,7 @@ export function TrialKeysSection() {
             <Eraser className="h-3.5 w-3.5 mr-1.5" /> รีเซ็ตเดโม
           </Button>
         </div>
-      </div>
+      </div>}
 
       {/* ── ② KPI ── */}
       <section aria-label="สรุปรหัสทดลองใช้" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -247,7 +274,7 @@ export function TrialKeysSection() {
           visual={<KpiIcon className="bg-blue-50 text-blue-700"><Mail /></KpiIcon>} />
         <KpiCard label="หยุดชั่วคราว" value={counts.paused} accentClass="border-l-amber-500" valueClassName="text-amber-700" sub="เวลาหยุดนับไว้"
           visual={<KpiIcon className="bg-amber-50 text-amber-700"><PauseCircle /></KpiIcon>} />
-        <KpiCard label="หมดอายุ / ยกเลิก" value={counts.expired + counts.revoked} accentClass="border-l-gray-400" sub="ลบได้"
+        <KpiCard label="หมดอายุ / ยกเลิก" value={counts.expired + counts.revoked} accentClass="border-l-gray-400" sub={useServerTrial ? undefined : "ลบได้"}
           visual={<KpiIcon className="bg-muted text-muted-foreground"><Square /></KpiIcon>} />
       </section>
 
@@ -277,14 +304,14 @@ export function TrialKeysSection() {
               </SelectContent>
             </Select>
           </div>
-          <Button
+          {!useServerTrial && <Button
             variant="outline"
             className="h-10 sm:h-[38px] shrink-0 text-xs font-semibold text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 lg:ml-auto"
             disabled={deletableCodes.length === 0}
             onClick={() => actions.remove(deletableCodes, `ลบรหัสที่หมดอายุ/ยกเลิก ${deletableCodes.length} รายการ?`)}
           >
             <Trash2 className="h-3.5 w-3.5 mr-1.5" /> ล้างรหัสที่หมดอายุ/ยกเลิก
-          </Button>
+          </Button>}
         </div>
 
         <div className="overflow-x-auto">
@@ -312,7 +339,7 @@ export function TrialKeysSection() {
                       <div className="text-xs text-muted-foreground">{k.company ?? "—"}</div>
                     </td>
                     <td className="py-2.5 px-4">
-                      <span className="font-mono font-bold text-xs text-foreground bg-muted/60 px-1.5 py-0.5 rounded whitespace-nowrap">{k.code}</span>
+                      <span className="font-mono font-bold text-xs text-foreground bg-muted/60 px-1.5 py-0.5 rounded whitespace-nowrap">{useServerTrial ? "••••••••" : k.code}</span>
                     </td>
                     <td className="py-2.5 px-4"><StatusPill status={status} /></td>
                     <td className={cn("py-2.5 px-4 whitespace-nowrap", remaining.warn && status === "active" ? "font-semibold text-amber-700" : "text-muted-foreground")}>
@@ -323,7 +350,7 @@ export function TrialKeysSection() {
                       {lastSeen ? formatThaiDateTime(lastSeen.at) : "—"}
                     </td>
                     <td className="py-2.5 px-4">
-                      <RowActions keyRow={k} status={status} actions={actions} onView={() => setDetailCode(k.code)} />
+                      {!useServerTrial && <RowActions keyRow={k} status={status} actions={actions} onView={() => setDetailCode(k.code)} />}
                     </td>
                   </tr>
                 );
@@ -331,7 +358,7 @@ export function TrialKeysSection() {
               {paginated.length === 0 && (
                 <tr>
                   <td colSpan={7} className="py-10 px-4 text-center text-sm text-muted-foreground">
-                    {state.keys.length === 0 ? "ยังไม่มีรหัสทดลองใช้ กด “สร้างรหัส” หรือ “สร้างข้อมูลตัวอย่าง” เพื่อเริ่ม" : "ไม่พบรหัสที่ตรงกับเงื่อนไข"}
+                    {state.keys.length === 0 ? "ยังไม่มีรหัสทดลองใช้ กด “สร้างรหัส” เพื่อเริ่ม" : "ไม่พบรหัสที่ตรงกับเงื่อนไข"}
                   </td>
                 </tr>
               )}
@@ -357,7 +384,8 @@ export function TrialKeysSection() {
         )}
       </Card>
 
-      <CreateKeyDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <CreateKeyDialog open={createOpen} onOpenChange={setCreateOpen} organizations={organizations}
+        onIssued={() => setRevision((value) => value + 1)} />
 
       <KeyDetailSheet
         keyRow={detail}
@@ -467,17 +495,41 @@ function RowActions({ keyRow: k, status, actions, onView }: { keyRow: TrialKey; 
 }
 
 // ── หน้าต่างสร้างรหัส ───────────────────────────────────────────────────────
-function CreateKeyDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+function CreateKeyDialog({ open, onOpenChange, organizations, onIssued }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  organizations: TrialOrganization[];
+  onIssued: () => void;
+}) {
   const [email, setEmail] = useState("");
   const [company, setCompany] = useState("");
   const [error, setError] = useState("");
   const [created, setCreated] = useState<TrialKey | null>(null);
+  const [issuing, setIssuing] = useState(false);
 
   const reset = () => { setEmail(""); setCompany(""); setError(""); setCreated(null); };
-  const close = (next: boolean) => { if (!next) reset(); onOpenChange(next); };
+  const close = (next: boolean) => { if (issuing) return; if (!next) reset(); onOpenChange(next); };
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (useServerTrial) {
+      setIssuing(true);
+      setError("");
+      try {
+        const issued = await trialApi<{ email: string; key: string }>("issue-key", { body: { email, company } });
+        setCreated({
+          email: issued.email, code: issued.key, company,
+          durationDays: TRIAL_WEEKDAYS, createdAt: new Date().toISOString(), log: [],
+        });
+        onIssued();
+        toast.success(`สร้างรหัสให้ ${issued.email} แล้ว`);
+      } catch (cause) {
+        setError((cause as Error).message);
+      } finally {
+        setIssuing(false);
+      }
+      return;
+    }
     const result = trialStore.generateKey({ email, company });
     if ("error" in result) {
       setError(ISSUE_ERROR_TEXT[result.error]);
@@ -501,7 +553,7 @@ function CreateKeyDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
           <div className="space-y-4">
             <div className="rounded-lg border border-primary/20 bg-primary/5 p-4 text-center">
               <p className="text-xs text-muted-foreground">รหัสทดลองใช้ของ {created.email}</p>
-              <p className="mt-1 font-mono text-2xl font-bold tracking-wider">{created.code}</p>
+              <p className={cn("mt-1 break-all font-mono font-bold tracking-wider", useServerTrial ? "text-sm" : "text-2xl")}>{created.code}</p>
             </div>
             <DialogFooter className="gap-2 sm:gap-2">
               <Button variant="outline" onClick={() => copyText(inviteText(created), "คัดลอกข้อความเชิญแล้ว")}>
@@ -516,12 +568,17 @@ function CreateKeyDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
           <form onSubmit={submit} className="space-y-4" noValidate>
             <div className="space-y-1.5">
               <Label htmlFor="trial-key-email">อีเมลผู้ทดลอง *</Label>
-              <Input id="trial-key-email" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setError(""); }}
-                placeholder="name@company.co.th" className="h-10" />
+              <Input id="trial-key-email" type="email" value={email} onChange={(event) => { setEmail(event.target.value); setError(""); }}
+                maxLength={254} placeholder="name@company.co.th" className="h-10"
+                list={useServerTrial ? "trial-organization-emails" : undefined} />
+              {useServerTrial && <datalist id="trial-organization-emails">
+                {organizations.filter((org) => !org.has_key).map((org) => <option key={org.id} value={org.email}>{org.name}</option>)}
+              </datalist>}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="trial-key-company">บริษัท / องค์กร</Label>
-              <Input id="trial-key-company" value={company} onChange={(e) => setCompany(e.target.value)} placeholder="ไม่บังคับ" className="h-10" />
+              <Input id="trial-key-company" value={company} maxLength={200}
+                onChange={(e) => setCompany(e.target.value)} placeholder="ไม่บังคับ" className="h-10" />
             </div>
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Timer aria-hidden="true" className="h-3.5 w-3.5 text-primary" />
@@ -530,7 +587,7 @@ function CreateKeyDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
             {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
             <DialogFooter className="gap-2 sm:gap-2">
               <Button type="button" variant="outline" onClick={() => close(false)}>ยกเลิก</Button>
-              <Button type="submit"><KeyRound className="h-4 w-4 mr-1.5" /> สร้างรหัส</Button>
+              <Button type="submit" disabled={issuing}><KeyRound className="h-4 w-4 mr-1.5" /> สร้างรหัส</Button>
             </DialogFooter>
           </form>
         )}

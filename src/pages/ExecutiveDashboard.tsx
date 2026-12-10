@@ -2,6 +2,8 @@ import { readInventory } from "@/lib/inventoryStorage";
 import { usePlans } from "@/features/maintenance/data";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useServerTrial } from "@/lib/trialApi";
+import WorkOrderManagementUnified from "@/pages/WorkOrderManagementUnified";
 import {
   TrendingUp, BarChart3, AlertTriangle, Clock,
   CheckCircle2, Package, Activity, Wrench, Users,
@@ -151,6 +153,13 @@ export default function ExecutiveDashboard() {
     [parts]
   );
 
+  if (useServerTrial) {
+    return (
+      <ExecutiveLayout title="สรุปภาพรวมสำหรับผู้บริหาร" subtitle="ใบแจ้งซ่อมขององค์กร">
+        <WorkOrderManagementUnified embedded />
+      </ExecutiveLayout>
+    );
+  }
   return (
     <ExecutiveLayout
       title="สรุปภาพรวมสำหรับผู้บริหาร"
