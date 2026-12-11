@@ -1,7 +1,7 @@
 // เพิ่มรหัสทดลองใช้ลง public/trial-keys.json
 // ใช้:  node scripts/add-trial-key.mjs email@company.com "ชื่อบริษัท"
-// อีเมลเดิมจะได้รหัสใหม่แทนของเก่า รหัสแสดงครั้งเดียว ในไฟล์เก็บแค่ค่าแฮช
-import { pbkdf2Sync, randomInt } from "node:crypto";
+// อีเมลเดิมจะได้รหัสใหม่แทนของเก่า จะแก้ไฟล์เองโดยไม่ใช้สคริปต์ก็ได้
+import { randomInt } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const [emailArg = "", company] = process.argv.slice(2);
@@ -26,8 +26,7 @@ const expiresAt = new Date(day.getTime() - BANGKOK_OFFSET_MS).toISOString();
 
 const file = new URL("../public/trial-keys.json", import.meta.url);
 const entries = JSON.parse(readFileSync(file, "utf8")).filter((e) => e.email !== email);
-const codeHash = pbkdf2Sync(code, `fixflow-trial:${email}`, 200_000, 32, "sha256").toString("hex");
-entries.push({ email, company, codeHash, expiresAt });
+entries.push({ email, company, code, expiresAt });
 writeFileSync(file, JSON.stringify(entries, null, 2) + "\n");
 
 console.log(`อีเมล:   ${email}`);

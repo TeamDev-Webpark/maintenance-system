@@ -114,7 +114,7 @@ describe("trial sign-in lockout", () => {
   };
 
   it("locks the form after repeated wrong codes, even for the right code", { timeout: 30_000 }, async () => {
-    await publishTrialKeys({ email: "a@x.com", code: "FX-AAAA-BBBB" });
+    publishTrialKeys({ email: "a@x.com", code: "FX-AAAA-BBBB" });
     open("/");
     fireEvent.change(screen.getByLabelText("อีเมลที่ลงทะเบียนไว้"), { target: { value: "a@x.com" } });
 

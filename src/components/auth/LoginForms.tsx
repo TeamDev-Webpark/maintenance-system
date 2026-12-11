@@ -103,7 +103,6 @@ const TRIAL_ERROR_TEXT: Record<TrialFileError, string> = {
   invalid: SIGN_IN_ERROR_TEXT.invalid,
   expired: SIGN_IN_ERROR_TEXT.expired,
   unavailable: "ตรวจรหัสไม่ได้ในขณะนี้ กรุณาลองใหม่ หรือติดต่อผู้ให้บริการ",
-  insecure: "ต้องเปิดเว็บผ่าน HTTPS จึงจะเข้าสู่ระบบได้",
 };
 
 /** ฟอร์มผู้ทดลอง: อีเมลที่ลงทะเบียน + รหัสทดลองใช้ (มีตัวล็อกเมื่อกรอกผิดซ้ำ) */

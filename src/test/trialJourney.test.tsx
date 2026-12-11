@@ -1,8 +1,6 @@
-import { pbkdf2Sync } from "node:crypto";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
-import { hashTrialCode } from "@/lib/trialFile";
 import { publishTrialKeys } from "./publishTrialKeys";
 
 // ทดสอบทั้งเส้นทางผ่านหน้าจอจริง: รหัสอยู่ในไฟล์ → ผู้ทดลองเข้า → เลือกบทบาท → หมดอายุ
@@ -30,14 +28,14 @@ afterEach(() => {
 });
 
 describe("trial key journey (end to end through the UI)", { timeout: 30_000 }, () => {
-  it("hashes the same way as scripts/add-trial-key.mjs", async () => {
-    await publishTrialKeys();
-    const expected = pbkdf2Sync(CODE, `fixflow-trial:${EMAIL}`, 200_000, 32, "sha256").toString("hex");
-    expect(await hashTrialCode(EMAIL, CODE)).toBe(expected);
+  it("accepts a hand-typed entry whatever its letter case", async () => {
+    publishTrialKeys({ email: " Buyer@ACME.co.th ", code: " fx-aaaa-bbbb " });
+    trialSignIn(EMAIL, CODE);
+    expect(await screen.findByRole("heading", { name: "เลือกบทบาทที่จะทดลองใช้" })).toBeInTheDocument();
   });
 
   it("signs in from the file without writing anything to localStorage", async () => {
-    await publishTrialKeys({ email: EMAIL, code: CODE });
+    publishTrialKeys({ email: EMAIL, code: CODE });
     localStorage.clear();
 
     trialSignIn("other@acme.co.th", CODE);
@@ -57,14 +55,14 @@ describe("trial key journey (end to end through the UI)", { timeout: 30_000 }, (
   });
 
   it("refuses an expired key", async () => {
-    await publishTrialKeys({ email: EMAIL, code: CODE, expiresAt: "2020-01-01T00:00:00.000Z" });
+    publishTrialKeys({ email: EMAIL, code: CODE, expiresAt: "2020-01-01T00:00:00.000Z" });
     trialSignIn(EMAIL, CODE);
     expect(await screen.findByRole("alert")).toHaveTextContent("หมดอายุแล้ว");
     expect(sessionStorage.getItem("fixflow_user")).toBeNull();
   });
 
   it("says so when the key file cannot be read", async () => {
-    await publishTrialKeys();
+    publishTrialKeys();
     vi.stubGlobal("fetch", vi.fn(async () => new Response("<!doctype html>")));
     trialSignIn(EMAIL, CODE);
     expect(await screen.findByRole("alert")).toHaveTextContent("ตรวจรหัสไม่ได้");
