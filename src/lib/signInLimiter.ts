@@ -1,5 +1,5 @@
 /**
- * จำกัดการกรอกรหัสทดลองใช้ผิดซ้ำ ๆ ในเบราว์เซอร์นี้
+ * จำกัดการกรอกรหัสทดลองใช้ผิดซ้ำ ๆ ในแท็บนี้
  * ผิดครบ MAX_FAILURES ครั้ง → ล็อกไว้ LOCK_MS (นับรวมทุกอีเมล กันการสลับอีเมลเดารหัส)
  * หมายเหตุ: เป็นตัวกันฝั่งหน้าเว็บเท่านั้น ระบบจริงต้องจำกัดที่ฝั่งเซิร์ฟเวอร์
  */
@@ -11,7 +11,7 @@ type LimiterState = { failures: number; lockedUntil?: number };
 
 const read = (): LimiterState => {
   try {
-    const raw = JSON.parse(localStorage.getItem(SIGN_IN_LIMIT_KEY) ?? "null");
+    const raw = JSON.parse(sessionStorage.getItem(SIGN_IN_LIMIT_KEY) ?? "null");
     return raw && typeof raw.failures === "number" ? raw : { failures: 0 };
   } catch {
     return { failures: 0 };
@@ -20,7 +20,7 @@ const read = (): LimiterState => {
 
 const write = (state: LimiterState) => {
   try {
-    localStorage.setItem(SIGN_IN_LIMIT_KEY, JSON.stringify(state));
+    sessionStorage.setItem(SIGN_IN_LIMIT_KEY, JSON.stringify(state));
   } catch {
     /* เก็บไม่ได้ก็ไม่ล็อก */
   }
@@ -46,9 +46,9 @@ export const signInLimiter = {
   },
   reset() {
     try {
-      localStorage.removeItem(SIGN_IN_LIMIT_KEY);
+      sessionStorage.removeItem(SIGN_IN_LIMIT_KEY);
     } catch {
-      /* ไม่มี localStorage */
+      /* ไม่มี sessionStorage */
     }
   },
 };

@@ -96,7 +96,7 @@ function useExpiryWarning(code: string | undefined, expiresAt: string | undefine
 export function TrialGate() {
   const { user, key, status, now } = useCurrentTrial();
   const remaining = key?.expiresAt && status === "active" ? trialRemaining(now, key.expiresAt) : undefined;
-  useExpiryWarning(key?.code, key?.expiresAt, Boolean(remaining?.warn));
+  useExpiryWarning(key?.email, key?.expiresAt, Boolean(remaining?.warn));
 
   // ไม่ได้ล็อกอิน (พิมพ์ path ตรง ๆ) → กลับหน้าเข้าสู่ระบบ
   if (status === "none") return user?.role ? <Outlet /> : <Navigate to="/" replace />;

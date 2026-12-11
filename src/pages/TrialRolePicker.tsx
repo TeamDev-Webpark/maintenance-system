@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { ROLE_HOME, ROLE_LABEL, SESSION_KEY, TRIAL_ROLES, accountFor, type Role } from "@/lib/demoAccounts";
 import { ROLE_CARDS } from "@/lib/roleCards";
-import { formatThaiDateTime, trialRemaining, trialStore, useCurrentTrial } from "@/lib/trialStore";
+import { formatThaiDateTime, trialRemaining, useCurrentTrial } from "@/lib/trialStore";
 import { TrialEndedScreen } from "@/components/TrialGate";
 
 /** หน้าเลือกบทบาทของผู้ทดลองใช้ (เข้าด้วยอีเมล + รหัสทดลองใช้) กลับมาเปลี่ยนบทบาทได้ตลอดช่วงทดลอง */
@@ -17,12 +17,12 @@ const TrialRolePicker = () => {
   if (!user?.trial) return <Navigate to="/" replace />;
   if (status !== "active" || !key) return <TrialEndedScreen status={status} />;
 
-  const remaining = trialRemaining(now, key.expiresAt!);
+  const remaining = trialRemaining(now, key.expiresAt);
 
   const choose = (role: Role) => {
     const account = accountFor(role, "org-a");
     // รหัสอาจหมดอายุ/ถูกหยุดระหว่างที่หน้านี้เปิดค้างไว้ → ไม่ให้เข้า (หน้าจะเปลี่ยนเป็นหน้าแจ้งเอง)
-    if (!trialStore.recordRole(key.code, role)) {
+    if (!(Date.now() < Date.parse(key.expiresAt))) {
       toast.error("สิทธิ์ทดลองใช้นี้ใช้งานไม่ได้แล้ว");
       return;
     }
@@ -59,7 +59,7 @@ const TrialRolePicker = () => {
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <span
-            title={`หมดอายุ ${formatThaiDateTime(key.expiresAt!)}`}
+            title={`หมดอายุ ${formatThaiDateTime(key.expiresAt)}`}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold",
               remaining.warn ? "border-red-200 bg-red-50 text-red-800" : "border-amber-200 bg-amber-50 text-amber-800",
@@ -85,7 +85,7 @@ const TrialRolePicker = () => {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
           {ROLE_CARDS.filter((r) => r.role !== "qc").map((r) => {
             const allowed = TRIAL_ROLES.includes(r.role);
-            const last = key.lastRole === r.role;
+            const last = user.role === r.role;
             return (
               <Card
                 key={r.role}

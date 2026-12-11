@@ -87,7 +87,7 @@ export interface SessionUser {
   orgId?: OrgId;
   skills?: string[];
   /** มีเมื่อเข้าด้วยอีเมล + รหัสทดลองใช้ (คนนอกองค์กร) */
-  trial?: { code: string; email: string };
+  trial?: { code: string; email: string; expiresAt?: string };
   superadminPreview?: Omit<SessionUser, "superadminPreview" | "trial"> & { role: "superadmin" };
 }
 

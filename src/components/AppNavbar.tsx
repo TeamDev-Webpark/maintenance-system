@@ -6,13 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { accountFor, getSessionUser, ROLE_HOME, ROLE_LABEL, SESSION_KEY, PREVIEW_ROLES } from "@/lib/demoAccounts";
-import { formatThaiDateTime, trialRemaining, useCurrentTrial, type TrialKey, type TrialRemaining } from "@/lib/trialStore";
+import { formatThaiDateTime, trialRemaining, useCurrentTrial, type TrialPass, type TrialRemaining } from "@/lib/trialStore";
 
 /** เวลาทดลองใช้ที่เหลือของผู้ใช้ที่ล็อกอินอยู่ (ไม่ใช่ผู้ทดลอง หรือใช้ไม่ได้แล้ว → undefined) */
-function useTrialCountdown(): { key: TrialKey & { expiresAt: string }; remaining: TrialRemaining } | undefined {
+function useTrialCountdown(): { key: TrialPass; remaining: TrialRemaining } | undefined {
   const { key, status, now } = useCurrentTrial();
   if (!key?.expiresAt || status !== "active") return undefined;
-  return { key: key as TrialKey & { expiresAt: string }, remaining: trialRemaining(now, key.expiresAt) };
+  return { key, remaining: trialRemaining(now, key.expiresAt) };
 }
 
 /** ป้ายเวลาที่เหลือบนปุ่มโปรไฟล์ — สีแดงเมื่อใกล้หมด */

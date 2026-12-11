@@ -1,9 +1,9 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
 import { machines } from "@/features/maintenance/data";
-import { TRIAL_STORAGE_KEY, trialStore } from "@/lib/trialStore";
 import { LOCK_MS, MAX_FAILURES, SIGN_IN_LIMIT_KEY, signInLimiter } from "@/lib/signInLimiter";
+import { publishTrialKeys } from "./publishTrialKeys";
 
 const setSession = (session: object) => sessionStorage.setItem("fixflow_user", JSON.stringify(session));
 const open = (path: string) => {
@@ -16,8 +16,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   sessionStorage.removeItem("fixflow_user");
-  localStorage.removeItem(TRIAL_STORAGE_KEY);
-  localStorage.removeItem(SIGN_IN_LIMIT_KEY);
+  sessionStorage.removeItem(SIGN_IN_LIMIT_KEY);
   window.history.replaceState(null, "", "/");
 });
 
@@ -89,10 +88,8 @@ describe("route guards", () => {
   });
 
   it("applies the same role rules to trial users", () => {
-    const k = trialStore.generateKey({ email: "a@x.com" });
-    if ("error" in k) throw new Error(k.error);
-    trialStore.signIn("a@x.com", k.code);
-    setSession({ role: "requester", name: "a@x.com", emp_id: "REQ042", trial: { code: k.code, email: "a@x.com" } });
+    const trial = { code: "FX-AAAA-BBBB", email: "a@x.com", expiresAt: "2999-01-01T00:00:00.000Z" };
+    setSession({ role: "requester", name: "a@x.com", emp_id: "REQ042", trial });
     open("/executive/dashboard");
     expect(screen.getByRole("heading", { name: "ไม่มีสิทธิ์เข้าถึง" })).toBeInTheDocument();
   });
@@ -109,23 +106,24 @@ describe("route guards", () => {
 });
 
 describe("trial sign-in lockout", () => {
-  const tryCode = (code: string) => {
+  const tryCode = async (code: string) => {
+    const button = screen.getByRole("button", { name: /เริ่มทดลองใช้/ });
     fireEvent.change(screen.getByLabelText("รหัสทดลองใช้"), { target: { value: code } });
-    fireEvent.click(screen.getByRole("button", { name: /เริ่มทดลองใช้/ }));
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeEnabled(), { timeout: 5000 });
   };
 
-  it("locks the form after repeated wrong codes, even for the right code", () => {
-    const k = trialStore.generateKey({ email: "a@x.com" });
-    if ("error" in k) throw new Error(k.error);
+  it("locks the form after repeated wrong codes, even for the right code", { timeout: 30_000 }, async () => {
+    await publishTrialKeys({ email: "a@x.com", code: "FX-AAAA-BBBB" });
     open("/");
     fireEvent.change(screen.getByLabelText("อีเมลที่ลงทะเบียนไว้"), { target: { value: "a@x.com" } });
 
-    for (let i = 1; i < MAX_FAILURES; i++) tryCode("FX-WRONG-0000");
+    for (let i = 1; i < MAX_FAILURES; i++) await tryCode("FX-WRONG-0000");
     expect(screen.getByRole("alert")).toHaveTextContent("กรอกผิดได้อีก 1 ครั้ง");
-    tryCode("FX-WRONG-0000");
+    await tryCode("FX-WRONG-0000");
     expect(screen.getByRole("alert")).toHaveTextContent("กรุณารอ 5 นาที");
 
-    tryCode(k.code);
+    await tryCode("FX-AAAA-BBBB");
     expect(screen.getByRole("alert")).toHaveTextContent("กรอกรหัสผิดหลายครั้งเกินไป");
     expect(sessionStorage.getItem("fixflow_user")).toBeNull();
   });

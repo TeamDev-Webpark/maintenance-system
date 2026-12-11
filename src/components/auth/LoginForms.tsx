@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { DEMO_PASSWORD, ROLE_HOME, ROLE_LABEL, SESSION_KEY, findAccount } from "@/lib/demoAccounts";
-import { SIGN_IN_ERROR_TEXT, TRIAL_WEEKDAYS, trialStore } from "@/lib/trialStore";
+import { SIGN_IN_ERROR_TEXT, TRIAL_WEEKDAYS, normalizeEmail, normalizeKey } from "@/lib/trialStore";
+import { checkTrialFile, type TrialFileError } from "@/lib/trialFile";
 import { LOCK_MS, formatWait, signInLimiter } from "@/lib/signInLimiter";
 
 /** ช่องกรอกพร้อมไอคอนนำหน้า */
@@ -98,15 +99,24 @@ export function StaffLoginForm() {
   );
 }
 
+const TRIAL_ERROR_TEXT: Record<TrialFileError, string> = {
+  invalid: SIGN_IN_ERROR_TEXT.invalid,
+  expired: SIGN_IN_ERROR_TEXT.expired,
+  unavailable: "ตรวจรหัสไม่ได้ในขณะนี้ กรุณาลองใหม่ หรือติดต่อผู้ให้บริการ",
+  insecure: "ต้องเปิดเว็บผ่าน HTTPS จึงจะเข้าสู่ระบบได้",
+};
+
 /** ฟอร์มผู้ทดลอง: อีเมลที่ลงทะเบียน + รหัสทดลองใช้ (มีตัวล็อกเมื่อกรอกผิดซ้ำ) */
 export function TrialLoginForm() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (pending) return;
     if (!email.trim() || !code.trim()) {
       setError("กรุณากรอกอีเมลและรหัสทดลองใช้");
       return;
@@ -116,27 +126,27 @@ export function TrialLoginForm() {
       setError(`กรอกรหัสผิดหลายครั้งเกินไป กรุณารอ ${formatWait(wait)} แล้วลองใหม่`);
       return;
     }
-    const result = trialStore.signIn(email, code);
+    setPending(true);
+    const account = { email: normalizeEmail(email), code: normalizeKey(code) };
+    const result = await checkTrialFile(account.email, account.code);
+    setPending(false);
     if (result.ok === false) {
-      // นับเฉพาะอีเมล/รหัสไม่ตรง (หมดอายุ/หยุด/ยกเลิก แปลว่ากรอกถูกแล้ว)
-      if (result.error === "invalid") {
-        const left = signInLimiter.recordFailure();
-        setError(
-          left === 0
-            ? `กรอกรหัสผิดหลายครั้งเกินไป กรุณารอ ${formatWait(LOCK_MS)} แล้วลองใหม่`
-            : left <= 2
-              ? `${SIGN_IN_ERROR_TEXT.invalid} (กรอกผิดได้อีก ${left} ครั้งก่อนถูกล็อกชั่วคราว)`
-              : SIGN_IN_ERROR_TEXT.invalid,
-        );
-        return;
-      }
-      setError(SIGN_IN_ERROR_TEXT[result.error]);
+      // นับเฉพาะอีเมล/รหัสไม่ตรง
+      const left = result.error === "invalid" ? signInLimiter.recordFailure() : undefined;
+      setError(
+        left === 0
+          ? `กรอกรหัสผิดหลายครั้งเกินไป กรุณารอ ${formatWait(LOCK_MS)} แล้วลองใหม่`
+          : left !== undefined && left <= 2
+            ? `${TRIAL_ERROR_TEXT.invalid} (กรอกผิดได้อีก ${left} ครั้งก่อนถูกล็อกชั่วคราว)`
+            : TRIAL_ERROR_TEXT[result.error],
+      );
       return;
     }
     signInLimiter.reset();
+    // จำไว้เฉพาะแท็บนี้ (sessionStorage) ปิดแท็บแล้วต้องเข้าใหม่
     sessionStorage.setItem(
       SESSION_KEY,
-      JSON.stringify({ name: result.key.email, trial: { code: result.key.code, email: result.key.email } }),
+      JSON.stringify({ name: account.email, trial: { ...account, expiresAt: result.entry.expiresAt } }),
     );
     navigate("/trial/roles");
   };
@@ -165,17 +175,14 @@ export function TrialLoginForm() {
         className="font-mono uppercase tracking-wider"
       />
       {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
-      <Button type="submit" size="lg" className="w-full">
+      <Button type="submit" size="lg" disabled={pending} className="w-full">
         เริ่มทดลองใช้ <ArrowRight className="ml-1.5 h-4 w-4" />
       </Button>
       <div className="flex items-start gap-2 rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground">
         <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
         <span>
-          ทดลองใช้ได้ <span className="font-semibold text-foreground">{TRIAL_WEEKDAYS} วันทำการ</span> นับจากเข้าครั้งแรก
+          ทดลองใช้ได้ <span className="font-semibold text-foreground">{TRIAL_WEEKDAYS} วันทำการ</span> นับจากวันออกรหัส
           เข้าซ้ำด้วยอีเมลและรหัสเดิมได้จนหมดอายุ และเลือกลองได้ทุกบทบาท
-          <span className="mt-1 block">
-            <span className="font-semibold text-foreground">โหมดเดโม:</span> ใช้รหัสได้เฉพาะในเบราว์เซอร์ที่ออกรหัสเท่านั้น
-          </span>
         </span>
       </div>
     </form>

@@ -430,14 +430,24 @@ export function useNow(intervalMs = 60_000): number {
 
 export type CurrentTrialStatus = "none" | TrialKeyStatus;
 
+/** สิทธิ์ของผู้ทดลองที่ล็อกอินอยู่ มาจากการตรวจกับ trial-keys.json ตอนเข้าสู่ระบบ */
+export interface TrialPass {
+  code: string;
+  email: string;
+  expiresAt: string;
+}
+
+// ไม่มีวันหมดอายุหรืออ่านไม่ออกถือว่าหมดอายุ
+const passStatus = (expiresAt: string | undefined, now: number): CurrentTrialStatus =>
+  now < Date.parse(expiresAt ?? "") ? "active" : "expired";
+
 /** สถานะทดลองใช้ของผู้ใช้ที่ล็อกอินอยู่ ("none" = พนักงานจริง ไม่ได้เข้าด้วยรหัสทดลอง) */
 export function useCurrentTrial() {
-  const state = useTrialState();
   const now = useNow();
   const user = getSessionUser();
   if (!user?.trial) return { user, key: undefined, status: "none" as CurrentTrialStatus, now };
-  const key = state.keys.find((k) => k.code === user.trial!.code);
-  return { user, key, status: keyStatus(key, now) as CurrentTrialStatus, now };
+  const key: TrialPass = { ...user.trial, expiresAt: user.trial.expiresAt ?? "" };
+  return { user, key, status: passStatus(key.expiresAt, now), now };
 }
 
 // ── เวลาที่เหลือ ────────────────────────────────────────────────────────────
@@ -511,7 +521,7 @@ export const TRIAL_EXPIRED_TEXT = "สิทธิ์ทดลองหมดอ
 export function ensureWritable(): boolean {
   const user = getSessionUser();
   if (!user?.trial) return true;
-  if (keyStatus(trialStore.getKey(user.trial.code), Date.now()) === "active") return true;
+  if (passStatus(user.trial.expiresAt, Date.now()) === "active") return true;
   toast.error(`${TRIAL_EXPIRED_TEXT} ไม่สามารถบันทึกได้`);
   return false;
 }

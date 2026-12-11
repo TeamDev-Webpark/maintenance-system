@@ -34,10 +34,4 @@ describe("trial key demo tools", { timeout: 20_000 }, () => {
     expect(trialStore.getState().keys).toEqual([]);
     expect(await screen.findByText(/ยังไม่มีรหัสทดลองใช้/)).toBeInTheDocument();
   });
-
-  it("tells trial users on the login page that keys only work in this browser", () => {
-    window.history.replaceState(null, "", "/");
-    render(<App />);
-    expect(screen.getByText(/ใช้รหัสได้เฉพาะในเบราว์เซอร์ที่ออกรหัสเท่านั้น/)).toBeInTheDocument();
-  });
 });

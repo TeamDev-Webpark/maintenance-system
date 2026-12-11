@@ -191,9 +191,9 @@ describe("trialStore demo helpers", () => {
 
     expect(trialStore.seedDemoKeys(now)).toBe(0); // กดซ้ำไม่เพิ่มซ้ำ
 
-    localStorage.setItem("fixflow_trial_attempts", JSON.stringify({ failures: 5, lockedUntil: t + 60_000 }));
+    sessionStorage.setItem("fixflow_trial_attempts", JSON.stringify({ failures: 5, lockedUntil: t + 60_000 }));
     trialStore.resetDemo();
     expect(trialStore.getState().keys).toEqual([]);
-    expect(localStorage.getItem("fixflow_trial_attempts")).toBeNull();
+    expect(sessionStorage.getItem("fixflow_trial_attempts")).toBeNull();
   });
 });
